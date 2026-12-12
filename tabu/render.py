@@ -289,8 +289,8 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
 
     step None – порожній старт (машина вільна або зайнята поточним завданням,
     base[j]); інакше – словник кроку з lpt_steps (стан після призначення).
-    Панель раціонале: на якій VM завдання завершиться найраніше.
-    Черга праворуч від VM – звідки LPT бере завдання (за спаданням p).
+    Праворуч два графіки, як у кадрі ітерацій: зверху – черга завдань
+    (горизонтальна смуга, за спаданням p), знизу – раціонале призначення.
     """
     fig.clear()
     m = len(s)
@@ -303,9 +303,9 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
         x = step['x']
         loads = step['loads']
 
-    ax_b = fig.add_axes([0.03, 0.06, 0.40, 0.80])
-    ax_q = fig.add_axes([0.45, 0.06, 0.075, 0.80])
-    ax_k = fig.add_axes([0.56, 0.10, 0.40, 0.66])
+    ax_b = fig.add_axes([0.03, 0.06, 0.48, 0.80])
+    ax_q = fig.add_axes([0.56, 0.53, 0.40, 0.33])
+    ax_k = fig.add_axes([0.56, 0.10, 0.40, 0.33])
 
     # ================= панель 1: колонки-VM =================
     total_w = m * (COL_W + COL_GAP) - COL_GAP
@@ -367,21 +367,34 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
     # ================= панель 2: черга завдань =================
     remaining = [i for i in sorted(range(n_tasks), key=lambda i: -p[i])
                  if x[i] is None]
-    for qi, i in enumerate(remaining):
-        y0 = qi * QUEUE_CHIP_H
-        nxt = qi == 0
-        ax_q.add_patch(Rectangle((0.08, y0 + 0.2), 0.84, QUEUE_CHIP_H - 0.4,
-                                 facecolor=TYPE_COLOR[types[i]],
-                                 edgecolor='red' if nxt else '0.35',
-                                 lw=2.0 if nxt else 0.6, alpha=0.95))
-        ax_q.text(0.5, y0 + QUEUE_CHIP_H / 2,
-                  f'#{disp(i)}\np={p[i]:g}', ha='center', va='center',
-                  fontsize=6, color='white', fontweight='bold')
-    ax_q.set_xlim(0, 1)
-    ax_q.set_ylim(len(remaining) * QUEUE_CHIP_H + 0.5, -0.5)
-    ax_q.set_xticks([])
-    ax_q.set_yticks([])
-    ax_q.set_title('черга\n(за спаданням p)', fontsize=9)
+    if not remaining:
+        ax_q.text(0.5, 0.5, 'черга порожня – стартовий розклад готово',
+                  ha='center', va='center', fontsize=12,
+                  transform=ax_q.transAxes)
+        ax_q.set_xticks([])
+        ax_q.set_yticks([])
+        ax_q.set_title('черга завдань', fontsize=10)
+    else:
+        total = sum(p[i] for i in remaining)
+        cx = 0.0
+        for qi, i in enumerate(remaining):
+            nxt = qi == 0
+            w = p[i]
+            ax_q.add_patch(Rectangle((cx, 0.1), w, 0.8,
+                                     facecolor=TYPE_COLOR[types[i]],
+                                     edgecolor='red' if nxt else '0.35',
+                                     lw=2.0 if nxt else 0.6, alpha=0.95))
+            if w >= total * 0.06:
+                ax_q.text(cx + w / 2, 0.5, f'#{disp(i)}\np={p[i]:g}',
+                          ha='center', va='center', fontsize=6,
+                          color='white', fontweight='bold')
+            cx += w
+        ax_q.set_xlim(-total * 0.02, total * 1.02)
+        ax_q.set_ylim(0, 1)
+        ax_q.set_xticks([])
+        ax_q.set_yticks([])
+        ax_q.set_title('черга завдань (за спаданням p), обведене – наступне',
+                       fontsize=10)
 
     # ================= панель 3: раціонале призначення =================
     if step is None:
