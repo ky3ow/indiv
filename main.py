@@ -15,7 +15,8 @@ def main():
     ap.add_argument('--n-med', type=int, default=8, help='кількість завдань типу "звіти"')
     ap.add_argument('--n-short', type=int, default=12, help='кількість завдань типу "конвертація"')
     ap.add_argument('--m', type=int, default=6, help='кількість VM')
-    ap.add_argument('--seed', type=int, default=73, help='сід генератора')
+    ap.add_argument('--seed', type=int, default=None,
+                    help='сід генератора (за замовчуванням: 73 для пакета, 69 для сценарію)')
     ap.add_argument('--tenure', type=int, default=None, help='термін дії заборони (за замовчуванням (n+m)/2)')
     ap.add_argument('--iters', type=int, default=300, help='максимальна кількість ітерацій')
     ap.add_argument('--patience', type=int, default=25, help='зупинка після N ітерацій без покращення рекорду')
@@ -29,7 +30,7 @@ def main():
     from tabu.solver import tabu_search
 
     p, s, types = make_problem((args.n_long, args.n_med, args.n_short),
-                               args.m, args.seed)
+                               args.m, args.seed if args.seed is not None else 73)
     t = times_matrix(p, s)
     lb = lower_bound(p, s)
     res = tabu_search(p, s, t, tenure=args.tenure, max_iter=args.iters,
@@ -86,9 +87,10 @@ def main():
         from tabu.data import make_scenario
         from tabu.dynamic import run_scenario
         from tabu.step import run_scenario_mode
-        sp, ss, stypes, groups = make_scenario(m=args.m, seed=args.seed)
+        sp, ss, stypes, groups = make_scenario(m=args.m,
+                                               seed=args.seed if args.seed is not None else 69)
         st = times_matrix(sp, ss)
-        frames, meta, summary = run_scenario(sp, ss, st, groups,
+        frames, meta, summary = run_scenario(sp, ss, st, stypes, groups,
                                              tenure=args.tenure,
                                              max_iter=args.iters,
                                              patience=args.patience)

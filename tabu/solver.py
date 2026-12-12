@@ -155,7 +155,8 @@ def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
                     continue
                 left = forbidden_left((i, b2), it)
                 cands.append({
-                    'label': f'VM{b2 + 1}', 'cmax': _cand_cmax(pre_loads, t, i, a, b2),
+                    'label': f'VM{b2 + 1}', 'ref': b2,
+                    'cmax': _cand_cmax(pre_loads, t, i, a, b2),
                     'chosen': b2 == b, 'forbidden': left > 0, 'left': max(0, left),
                 })
         else:
@@ -169,7 +170,8 @@ def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
                 b2 = pre_x[k2]
                 left = forbidden_left(('swap', i, k2), it)
                 raw.append({
-                    'label': f'#{k2}', 'cmax': _swap_cmax(pre_loads, t, i, k2, a, b2),
+                    'label': f'#{k2}', 'ref': k2,
+                    'cmax': _swap_cmax(pre_loads, t, i, k2, a, b2),
                     'chosen': k2 == k, 'forbidden': left > 0, 'left': max(0, left),
                 })
             raw.sort(key=lambda d: d['cmax'])

@@ -18,13 +18,15 @@ FRAME_STEP = 1.0   # крок модельного часу між кадрам�
 QUEUE_CHIP_H = 3.0  # висота фішки в черзі (черга не є віссю часу)
 
 
-def run_scenario(p, s, t, groups, tenure=None, max_iter=200, patience=25):
+def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200, patience=25):
     """Імітує сценарій; повертає (frames, meta, summary)."""
     n, m = len(p), len(s)
     committed = {}   # i -> (машина, початок, кінець) за абсолютним часом
     frames = []
     summary = []
+    runs = []         # підзадачі хвиль – для зуму в ітерації TS
     last_pan = {'kind': 'none'}
+    cur_run = None
 
     def mk(tcur, comm=None, moved=None, queued=None, arrows=None,
            note='', cmax=None, pan=None):
@@ -32,7 +34,7 @@ def run_scenario(p, s, t, groups, tenure=None, max_iter=200, patience=25):
                 'committed': dict(committed if comm is None else comm),
                 'moved': moved or set(), 'queued': queued or [],
                 'arrows': arrows or {}, 'panel': pan or last_pan,
-                'note': note, 'cmax': cmax}
+                'note': note, 'cmax': cmax, 'run': cur_run}
 
     def plan(tasks, tau, busy):
         sub_p = [p[i] for i in tasks]
@@ -79,6 +81,17 @@ def run_scenario(p, s, t, groups, tenure=None, max_iter=200, patience=25):
 
         tasks = sorted(pending) + list(new_tasks)
         placements, res = plan(tasks, tau, busy)
+
+        # підзадача хвилі – для зуму в ітерації tabu search
+        sub_p = [p[i] for i in tasks]
+        sub_t = [t[i] for i in tasks]
+        runs.append({
+            'history': res['history'], 'p': sub_p, 't': sub_t,
+            'types': [types[i] for i in tasks], 'ids': list(tasks),
+            'tau': tau, 'base': list(busy),
+            'lb': max(sum(sub_p) / sum(s), max(sub_p) / max(s), max(busy)),
+        })
+        cur_run = len(runs) - 1
 
         for i in pending:
             del committed[i]
@@ -140,5 +153,6 @@ def run_scenario(p, s, t, groups, tenure=None, max_iter=200, patience=25):
     arrivals = [(tau, len(ids)) for tau, ids in groups[1:]]
     queue_h = max(len(ids) for _, ids in groups) * QUEUE_CHIP_H + 2 * QUEUE_CHIP_H
     meta = {'s': s, 'p': p, 'n': len(p), 'arrivals': arrivals,
-            'final_end': final_end, 'm': len(s), 'queue_h': queue_h}
+            'final_end': final_end, 'm': len(s), 'queue_h': queue_h,
+            'runs': runs}
     return frames, meta, summary

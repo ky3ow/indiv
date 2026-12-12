@@ -20,38 +20,107 @@ SIM_STEP = 30.0  # крок модельного часу в режимі вик
 
 
 def run_scenario_mode(frames, meta, types, t):
-    """Покроковий показ динамічного сценарію оркестрації."""
+    """Покроковий показ динамічного сценарію.
+
+    Z – зум в ітерації tabu search останнього перепланування
+    (та сама підзадача, глобальні id завдань), Z – назад до сценарію.
+    """
     fig = plt.figure(figsize=(13.5, 7.2))
-    state = {'idx': 0, 'playing': False, 'interval': 1000.0}
+    state = {'idx': 0, 'playing': False, 'interval': 1000.0,
+             'mode': 'scenario', 'zidx': 0, 'zrun': 0, 'last_run': 0}
 
     def show():
-        draw_scenario_frame(fig, frames[state['idx']], meta, types, t)
+        if state['mode'] == 'zoom':
+            run = meta['runs'][state['zrun']]
+            xmax = max(e['cmax'] for e in run['history']) * 1.02
+            draw_frame(fig, run['history'], state['zidx'], run['p'],
+                       meta['s'], run['t'], run['lb'], run['types'],
+                       xmax=xmax, ids=run['ids'],
+                       hint='пробіл: пуск/пауза · \u2192/\u2190: ітерація · '
+                            'B: до рекордного розв\u2019язку · Home: початок · '
+                            'Z: назад до сценарію')
+        else:
+            draw_scenario_frame(fig, frames[state['idx']], meta, types, t)
         fig.canvas.draw_idle()
 
     def goto(new_idx):
         if 0 <= new_idx < len(frames):
             state['idx'] = new_idx
+            r = frames[new_idx].get('run')
+            if r is not None:
+                state['last_run'] = r
             show()
+
+    def zgoto(d):
+        run = meta['runs'][state['zrun']]
+        ni = state['zidx'] + d
+        if 0 <= ni < len(run['history']):
+            state['zidx'] = ni
+            show()
+
+    def zgoto_record():
+        """Стрибок до ітерації, де востаннє встановлено рекорд
+        (поточний розв'язок там = застосований у сценарії план)."""
+        run = meta['runs'][state['zrun']]
+        hist = run['history']
+        best_i = 0
+        for i in range(1, len(hist)):
+            if hist[i]['best'] < hist[i - 1]['best']:
+                best_i = i
+        state['zidx'] = best_i
+        show()
 
     def on_key(event):
         k = event.key
-        if k == ' ':
-            state['playing'] = not state['playing']
-        elif k == 'right':
+        if k == 'z':
+            if state['mode'] == 'scenario':
+                state['mode'] = 'zoom'
+                state['zrun'] = state['last_run']
+                state['zidx'] = 0
+                state['playing'] = False
+            else:
+                state['mode'] = 'scenario'
+                state['playing'] = False
+            show()
+            return
+        if state['mode'] == 'scenario':
+            if k == ' ':
+                state['playing'] = not state['playing']
+            elif k == 'right':
+                goto(state['idx'] + 1)
+            elif k == 'left':
+                goto(state['idx'] - 1)
+            elif k == 'up':
+                state['interval'] = max(100.0, state['interval'] / 2)
+                timer.set_interval(int(state['interval']))
+            elif k == 'down':
+                state['interval'] = min(4000.0, state['interval'] * 2)
+                timer.set_interval(int(state['interval']))
+            elif k == 'home':
+                goto(0)
+        else:
+            if k == ' ':
+                state['playing'] = not state['playing']
+            elif k == 'right':
+                zgoto(1)
+            elif k == 'left':
+                zgoto(-1)
+            elif k == 'b':
+                zgoto_record()
+            elif k == 'home':
+                state['zidx'] = 0
+                show()
+
+    def on_tick():
+        if not state['playing']:
+            return
+        if state['mode'] == 'scenario':
             goto(state['idx'] + 1)
-        elif k == 'left':
-            goto(state['idx'] - 1)
-        elif k == 'up':
-            state['interval'] = max(100.0, state['interval'] / 2)
-            timer.set_interval(int(state['interval']))
-        elif k == 'down':
-            state['interval'] = min(4000.0, state['interval'] * 2)
-            timer.set_interval(int(state['interval']))
-        elif k == 'home':
-            goto(0)
+        else:
+            zgoto(1)
 
     timer = fig.canvas.new_timer(interval=int(state['interval']))
-    timer.add_callback(lambda: goto(state['idx'] + 1) if state['playing'] else None)
+    timer.add_callback(on_tick)
     timer.start()
 
     fig.canvas.mpl_connect('key_press_event', on_key)

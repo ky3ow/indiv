@@ -16,26 +16,36 @@ COL_GAP = 0.4    # зазор між колонками
 TYPE_COLOR = {name: color for name, _, color in TASK_TYPES}
 
 
-def chip_label(axis, xc, y, dur, i, right_x=None):
-    """Номер завдання всередині фішки (для малих – праворуч у зазорі)."""
+def chip_label(axis, xc, y, dur, label, right_x=None, dim=False):
+    """Номер завдання всередині фішки (для малих – праворуч у зазорі).
+
+    dim – виконане завдання: фішка притлумлена, номер теж.
+    """
     if dur >= 12:
-        axis.text(xc, y + dur / 2, str(i), ha='center', va='center',
-                  fontsize=6.5, color='white', fontweight='bold')
+        axis.text(xc, y + dur / 2, str(label), ha='center', va='center',
+                  fontsize=6.5, color='0.45' if dim else 'white',
+                  fontweight='bold')
     elif dur >= 4:
-        axis.text(xc, y + dur / 2, str(i), ha='center', va='center',
-                  fontsize=5, color='white', fontweight='bold')
+        axis.text(xc, y + dur / 2, str(label), ha='center', va='center',
+                  fontsize=5, color='0.45' if dim else 'white',
+                  fontweight='bold')
     elif right_x is not None:
-        axis.text(right_x, y + dur / 2, str(i), ha='left', va='center',
-                  fontsize=5, color='0.15')
+        axis.text(right_x, y + dur / 2, str(label), ha='left', va='center',
+                  fontsize=5, color='0.55' if dim else '0.15')
 
 
-def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None):
-    """Малює кадр ітерації idx у fig (фігура очищається)."""
+def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None, ids=None, hint=None):
+    """Малює кадр ітерації idx у fig (фігура очищається).
+
+    ids – відображення локальних індексів підзадачі на глобальні id завдань
+    (для зуму в перепланування із сценарію); hint – свій рядок підказки внизу.
+    """
     fig.clear()
     entry = log[idx]
     m = len(s)
     if xmax is None:
         xmax = max(e['cmax'] for e in log) * 1.02
+    disp = ids.__getitem__ if ids is not None else (lambda i: i)
 
     ax_b = fig.add_axes([0.03, 0.06, 0.48, 0.80])
     ax_c = fig.add_axes([0.56, 0.53, 0.40, 0.33])
@@ -71,7 +81,7 @@ def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None):
                                      lw=2.2 if is_moved else 0.6,
                                      alpha=0.95))
             if dur >= 1:
-                chip_label(ax_b, x0 + COL_W / 2, start, dur, i,
+                chip_label(ax_b, x0 + COL_W / 2, start, dur, disp(i),
                            right_x=x0 + COL_W + 0.06)
             start += dur
         ax_b.text(x0 + COL_W / 2, loads[j] + xmax * 0.012, f'{loads[j]:g}',
@@ -122,7 +132,13 @@ def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None):
         ax_k.set_title('Обґрунтування ходу', fontsize=11)
     else:
         cands = entry['candidates']
-        labels = [cd['label'] for cd in cands]
+        if ids is not None:
+            if entry['kind'] == 'move':
+                labels = [f'VM{cd["ref"] + 1}' for cd in cands]
+            else:
+                labels = [f'#{disp(cd["ref"])}' for cd in cands]
+        else:
+            labels = [cd['label'] for cd in cands]
         heights = [cd['cmax'] for cd in cands]
         colors = ['green' if cd['chosen'] else
                   ('0.75' if cd['forbidden'] else '#9ecae1') for cd in cands]
@@ -139,10 +155,10 @@ def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None):
         ax_k.set_ylabel('Cmax кандидата')
         if entry['kind'] == 'move':
             i, a, b = entry['move']
-            note = f'хід: завдання #{i} VM{a + 1} \u2192 VM{b + 1}  (\u0394Cmax = {entry["delta"]:+.1f})'
+            note = f'хід: завдання #{disp(i)} VM{a + 1} \u2192 VM{b + 1}  (\u0394Cmax = {entry["delta"]:+.1f})'
         else:
             i, k, a, b = entry['move']
-            note = (f'обмін: #{i} (VM{a + 1}) \u2194 #{k} (VM{b + 1})  '
+            note = (f'обмін: #{disp(i)} (VM{a + 1}) \u2194 #{disp(k)} (VM{b + 1})  '
                     f'(\u0394Cmax = {entry["delta"]:+.1f})')
         if entry['aspiration']:
             note += '\nспрацював критерій доступу'
@@ -151,14 +167,17 @@ def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None):
         ax_k.set_ylim(lb * 0.98, max(heights) * 1.03)
 
     # ================= заголовок кадру =================
+    eq = abs(entry['cmax'] - entry['best']) < 1e-9
     fig.suptitle(
         f'Ітерація {idx}/{len(log) - 1}    '
         f'поточний Cmax = {entry["cmax"]:g}    '
         f'рекорд = {entry["best"]:g}    '
         f'нижня межа LB = {lb:.1f}    '
-        f'заблокованих ходів: {entry["blocked"]}',
+        f'заблокованих ходів: {entry["blocked"]}'
+        + ('    [поточний = рекорд: саме цей розклад застосовано]' if eq else ''),
         fontsize=11, y=0.97)
     fig.text(0.03, 0.005,
+             hint if hint else
              'пробіл: пуск/пауза · \u2192/\u2190: крок · \u2191/\u2193: швидкість · Home: початок · E: виконати фінальний розклад',
              fontsize=8, color='0.35')
 
@@ -199,12 +218,12 @@ def draw_execution_frame(fig, x, loads, p, s, t, lb, types, tcur, cmax):
             face = TYPE_COLOR[types[i]]
             ax_b.add_patch(Rectangle((x0 + 0.07, start), COL_W - 0.14, dur,
                                      facecolor=face,
-                                     alpha=0.25 if finished else 0.95,
+                                     alpha=0.35 if finished else 0.95,
                                      edgecolor='black' if active else '0.35',
                                      lw=1.8 if active else 0.6))
             if dur >= 1:
                 chip_label(ax_b, x0 + COL_W / 2, start, dur, i,
-                           right_x=x0 + COL_W + 0.06)
+                           right_x=x0 + COL_W + 0.06, dim=finished)
             start += dur
         ax_b.text(x0 + COL_W / 2, loads[j] + xmax * 0.012, f'{loads[j]:g}',
                   ha='center', va='bottom', fontsize=9, color='0.25')
@@ -284,13 +303,14 @@ def draw_scenario_frame(fig, frame, meta, types, t):
     def chip(axis, x0, y, dur, i, height=None, **kw):
         edge = kw.pop('edgecolor', '0.35')
         lw = kw.pop('lw', 0.6)
+        dim = kw.get('alpha', 1) < 0.5
         h = dur if height is None else height
         axis.add_patch(Rectangle((x0 + 0.07, y), COL_W - 0.14, h,
                                   facecolor=TYPE_COLOR[types[i]],
                                   edgecolor=edge, lw=lw, **kw))
         if height is None:
             chip_label(axis, x0 + COL_W / 2, y, dur, i,
-                       right_x=x0 + COL_W + 0.06)
+                       right_x=x0 + COL_W + 0.06, dim=dim)
         else:
             axis.text(x0 + COL_W / 2, y + h / 2, str(i), ha='center',
                       va='center', fontsize=6, color='white',
@@ -340,7 +360,7 @@ def draw_scenario_frame(fig, frame, meta, types, t):
                 edge, lw = 'red', 2.2
             elif active:
                 edge, lw = 'black', 1.8
-            chip(ax_b, x0, st, dur, i, alpha=0.25 if finished else 0.95,
+            chip(ax_b, x0, st, dur, i, alpha=0.35 if finished else 0.95,
                  edgecolor=edge, lw=lw)
 
     # моменти надходжень (без підписів)
@@ -400,5 +420,6 @@ def draw_scenario_frame(fig, frame, meta, types, t):
 
     fig.suptitle(f'Динамічний сценарій   t = {tcur:g} с', fontsize=12, y=0.96)
     fig.text(0.05, 0.005,
-             'пробіл: пуск/пауза · \u2192/\u2190: крок · \u2191/\u2193: швидкість · Home: початок',
+             'пробіл: пуск/пауза · \u2192/\u2190: крок · \u2191/\u2193: швидкість · Home: початок · '
+             'Z: ітерації tabu search цього перепланування',
              fontsize=8, color='0.35')
