@@ -3,8 +3,9 @@
 
 Приклади:
     .venv/bin/python main.py                     # підсумок у консоль
-    .venv/bin/python main.py --step              # покроковий режим (нативне вікно)
+    .venv/bin/python main.py --gui               # покроковий GUI (сценарій)
     .venv/bin/python main.py --frames figs       # стоп-кадри для звіту
+    .venv/bin/python main.py --configs all       # експерименти з config.toml
 """
 import argparse
 
@@ -16,21 +17,31 @@ def main():
     ap.add_argument('--n-short', type=int, default=12, help='кількість завдань типу "конвертація"')
     ap.add_argument('--m', type=int, default=6, help='кількість VM')
     ap.add_argument('--seed', type=int, default=None,
-                    help='сід генератора (за замовчуванням: 73 для пакета, 69 для сценарію)')
+                    help='сід генератора (за замовчуванням спільний DEFAULT_SEED з data.py)')
     ap.add_argument('--tenure', type=int, default=None, help='термін дії заборони (за замовчуванням (n+m)/2)')
     ap.add_argument('--iters', type=int, default=300, help='максимальна кількість ітерацій')
     ap.add_argument('--patience', type=int, default=25, help='зупинка після N ітерацій без покращення рекорду')
     ap.add_argument('--no-swap', action='store_true', help='вимкнути обміни (тільки move)')
-    ap.add_argument('--step', action='store_true', help='покроковий режим пошуку (нативне вікно)')
-    ap.add_argument('--scenario', action='store_true', help='динамічний сценарій: надходження завдань і перепланування')
-    ap.add_argument('--frames', metavar='DIR', help='каталог для стоп-кадрів (без --step)')
+    ap.add_argument('--gui', action='store_true',
+                    help='покроковий GUI: динамічний сценарій у нативному вікні')
+    ap.add_argument('--frames', metavar='DIR', help='каталог для стоп-кадрів (без GUI)')
+    ap.add_argument('--configs', metavar='СПИСОК',
+                    help='конфігурації з config.toml: "all" або назви через кому')
     args = ap.parse_args()
 
-    from tabu.data import make_problem, lower_bound, times_matrix
+    from tabu.data import DEFAULT_SEED, make_problem, make_scenario, \
+        lower_bound, times_matrix
     from tabu.solver import tabu_search
 
+    seed = args.seed if args.seed is not None else DEFAULT_SEED
+
+    if args.configs:
+        from tabu.experiments import run_configs
+        run_configs(args.configs, seed=seed)
+        return
+
     p, s, types = make_problem((args.n_long, args.n_med, args.n_short),
-                               args.m, args.seed if args.seed is not None else 73)
+                               args.m, seed)
     t = times_matrix(p, s)
     lb = lower_bound(p, s)
     res = tabu_search(p, s, t, tenure=args.tenure, max_iter=args.iters,
@@ -40,7 +51,7 @@ def main():
     print(f'пакет: {len(p)} завдань ('
           + ', '.join(f'{types.count(nm)} \u201c{nm}\u201d'
                       for nm in dict.fromkeys(types))
-          + f'), m={len(s)} VM (сід {args.seed})')
+          + f'), m={len(s)} VM (сид {seed})')
     print('тривалості p:', p)
     print(f'tenure = {res["tenure"]}, ітерацій виконано: {res["iters_run"]}')
     print(f'{"":20}{"LPT":>10}{"Tabu":>10}{"LB":>10}')
@@ -79,16 +90,10 @@ def main():
             plt.close(fig)
             print('записано', out)
 
-    if args.step:
-        from tabu.step import run_step_mode
-        run_step_mode(res, p, s, t, lb, types)
-
-    if args.scenario:
-        from tabu.data import make_scenario
+    if args.gui:
         from tabu.dynamic import run_scenario
         from tabu.step import run_scenario_mode
-        sp, ss, stypes, groups = make_scenario(m=args.m,
-                                               seed=args.seed if args.seed is not None else 69)
+        sp, ss, stypes, groups = make_scenario(m=args.m, seed=seed)
         st = times_matrix(sp, ss)
         frames, meta, summary = run_scenario(sp, ss, st, stypes, groups,
                                              tenure=args.tenure,

@@ -18,7 +18,8 @@ from .solver import tabu_search
 FRAME_STEP = 1.0   # крок модельного часу між кадрами виконання
 
 
-def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200, patience=25):
+def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200,
+                 use_swap=True, patience=25):
     """Імітує сценарій; повертає (frames, meta, summary)."""
     n, m = len(p), len(s)
     committed = {}   # i -> (машина, початок, кінець) за абсолютним часом
@@ -39,8 +40,8 @@ def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200, patience=25)
         sub_p = [p[i] for i in tasks]
         sub_t = [t[i] for i in tasks]
         res = tabu_search(sub_p, s, sub_t, tenure=tenure,
-                          max_iter=max_iter, patience=patience,
-                          base_loads=busy)
+                          max_iter=max_iter, use_swap=use_swap,
+                          patience=patience, base_loads=busy)
         placements = {}
         for j in range(m):
             cur = tau + busy[j]
@@ -80,7 +81,7 @@ def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200, patience=25)
             'history': res['history'], 'p': sub_p, 't': sub_t,
             'types': [types[i] for i in tasks], 'ids': list(tasks),
             'tau': tau, 'base': list(busy), 'base_tasks': base_tasks,
-            'lpt': res['lpt_steps'],
+            'lpt': res['lpt_steps'], 'tenure': res['tenure'],
             'lb': max(sum(sub_p) / sum(s), max(sub_p) / max(s), max(busy)),
         })
         cur_run = len(runs) - 1

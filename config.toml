@@ -1,0 +1,53 @@
+# Конфігурації для дослідження впливу параметрів tabu search на динамічний
+# сценарій (стартовий беклог + хвилі надходжень; сід за замовчуванням з data.py).
+#
+# Запуск:
+#   .venv/bin/python main.py --configs all
+#   .venv/bin/python main.py --configs baseline,no_swap
+#
+# Параметри (відсутні – береться значення за замовчуванням):
+#   tenure    – термін дії заборони, ітерацій (за замовчуванням (n+m)/2)
+#   use_swap  – обмін двох завдань між машинами в околиці ходів
+#   patience  – зупинка після N ітерацій без покращення рекорду (за замовч. 25)
+#   max_iter  – максимальна кількість ітерацій пошуку (за замовчуванням 200)
+
+[[config]]
+name = "baseline"
+comment = "дефолтні параметри: tenure (n+m)/2, swap увімкнено, patience 25"
+
+[[config]]
+name = "tenure_3"
+tenure = 3
+comment = "коротка пам'ять заборон – ризик циклів"
+
+[[config]]
+name = "tenure_30"
+tenure = 30
+comment = "довга пам'ять заборон – ризик пропустити хороші ходи"
+
+[[config]]
+name = "no_swap"
+use_swap = false
+comment = "околиця лише з перенесень (move)"
+
+[[config]]
+name = "patience_10"
+patience = 10
+comment = "рання зупинка"
+
+[[config]]
+name = "patience_60"
+patience = 60
+comment = "пізня зупинка – глибший пошук"
+
+[[config]]
+name = "thorough"
+patience = 60
+max_iter = 400
+comment = "глибокий пошук: довга терплячість і високий ліміт ітерацій"
+
+[[config]]
+name = "tenure_3_no_swap"
+tenure = 3
+use_swap = false
+comment = "найбідніша околиця з найкоротшою пам'яттю"
