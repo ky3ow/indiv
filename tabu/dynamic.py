@@ -58,16 +58,6 @@ def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200, patience=25)
             cur_t += FRAME_STEP
             frames.append(mk(cur_t))
 
-        # кадр надходження: нові завдання з'являються у черзі
-        queue_pos = {}
-        yq = 0.0
-        for i in new_tasks:
-            queue_pos[i] = yq
-            yq += QUEUE_CHIP_H
-        frames.append(mk(tau,
-                         queued=[(i, queue_pos[i]) for i in new_tasks],
-                         note=f'надходження {len(new_tasks)} завдань о t = {tau:g}'))
-
         # стан на момент tau: що виконується, що ще не почалось
         busy = [0.0] * m
         pending = []
@@ -82,16 +72,27 @@ def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200, patience=25)
         tasks = sorted(pending) + list(new_tasks)
         placements, res = plan(tasks, tau, busy)
 
-        # підзадача хвилі – для зуму в ітерації tabu search
+        # підзадача хвилі – для зуму в ітерації tabu search; її видно вже
+        # на кадрі надходження (в зум потрапляємо, коли черга з'явилась)
         sub_p = [p[i] for i in tasks]
         sub_t = [t[i] for i in tasks]
         runs.append({
             'history': res['history'], 'p': sub_p, 't': sub_t,
             'types': [types[i] for i in tasks], 'ids': list(tasks),
-            'tau': tau, 'base': list(busy),
+            'tau': tau, 'base': list(busy), 'lpt': res['lpt_steps'],
             'lb': max(sum(sub_p) / sum(s), max(sub_p) / max(s), max(busy)),
         })
         cur_run = len(runs) - 1
+
+        # кадр надходження: нові завдання з'являються у черзі
+        queue_pos = {}
+        yq = 0.0
+        for i in new_tasks:
+            queue_pos[i] = yq
+            yq += QUEUE_CHIP_H
+        frames.append(mk(tau,
+                         queued=[(i, queue_pos[i]) for i in new_tasks],
+                         note=f'надходження {len(new_tasks)} завдань о t = {tau:g}'))
 
         for i in pending:
             del committed[i]

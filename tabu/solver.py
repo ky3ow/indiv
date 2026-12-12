@@ -27,6 +27,27 @@ def lpt_assignment(p, s, t, base_loads=None):
     return x, loads
 
 
+def lpt_steps(p, s, t, base_loads=None):
+    """Покрокова побудова LPT: по одному призначенню (для візуалізації).
+
+    Повертає список словників – стан після кожного призначення:
+    i, j – завдання і машина; x містить None для ще не розміщених завдань;
+    loads_before – зайнятість машин до призначення (для раціонале).
+    """
+    n, m = len(p), len(s)
+    x = [None] * n
+    loads = list(base_loads) if base_loads is not None else [0.0] * m
+    steps = []
+    for i in sorted(range(n), key=lambda i: -p[i]):
+        j = min(range(m), key=lambda j: loads[j] + t[i][j])
+        before = list(loads)
+        x[i] = j
+        loads[j] += t[i][j]
+        steps.append({'i': i, 'j': j, 'x': list(x), 'loads': list(loads),
+                      'loads_before': before})
+    return steps
+
+
 def _cand_cmax(loads, t, i, a, b):
     """Cmax у разі перенесення завдання i з машини a на машину b (loads – стан до ходу)."""
     la = loads[a] - t[i][a]
@@ -63,7 +84,12 @@ def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
     if tenure is None:
         tenure = max(1, (n + m) // 2)
 
-    x, loads = lpt_assignment(p, s, t, base_loads)
+    steps = lpt_steps(p, s, t, base_loads)
+    if steps:
+        x = list(steps[-1]['x'])
+        loads = list(steps[-1]['loads'])
+    else:
+        x, loads = [], list(base_loads or [0.0] * m)
     cur = best = max(loads)
     best_x, best_loads = list(x), list(loads)
     tabu = {}
@@ -187,5 +213,6 @@ def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
     return {
         'x': best_x, 'loads': best_loads, 'cmax': best,
         'lpt_cmax': history[0]['cmax'], 'history': history,
+        'lpt_steps': steps,
         'tenure': tenure, 'iters_run': history[-1]['it'], 'use_swap': use_swap,
     }

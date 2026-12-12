@@ -22,23 +22,39 @@ SIM_STEP = 30.0  # крок модельного часу в режимі вик
 def run_scenario_mode(frames, meta, types, t):
     """Покроковий показ динамічного сценарію.
 
-    Z – зум в ітерації tabu search останнього перепланування
-    (та сама підзадача, глобальні id завдань), Z – назад до сценарію.
+    Z – зум у перепланування поточної хвилі: спочатку покрокова побудова
+    стартового розкладу за LPT (по одному завданню), далі ітерації tabu.
+    Z – назад до сценарію.
     """
+    from .render import draw_lpt_frame
+
     fig = plt.figure(figsize=(13.5, 7.2))
     state = {'idx': 0, 'playing': False, 'interval': 1000.0,
-             'mode': 'scenario', 'zidx': 0, 'zrun': 0, 'last_run': 0}
+             'mode': 'scenario', 'zpos': 0, 'zrun': 0, 'last_run': 0}
+
+    def zoom_layout(run):
+        """(кількість кадрів LPT, кількість кадрів ітерацій) у зумі."""
+        return len(run.get('lpt', [])) + 1, len(run['history'])
 
     def show():
         if state['mode'] == 'zoom':
             run = meta['runs'][state['zrun']]
+            nlpt, nts = zoom_layout(run)
             xmax = max(e['cmax'] for e in run['history']) * 1.02
-            draw_frame(fig, run['history'], state['zidx'], run['p'],
-                       meta['s'], run['t'], run['lb'], run['types'],
-                       xmax=xmax, ids=run['ids'],
-                       hint='пробіл: пуск/пауза · \u2192/\u2190: ітерація · '
-                            'B: до рекордного розв\u2019язку · Home: початок · '
-                            'Z: назад до сценарію')
+            hint = ('пробіл: пуск/пауза · \u2192/\u2190: крок · '
+                    'B: до рекордного розв\u2019язку · Home: початок · '
+                    'Z: назад до сценарію')
+            if state['zpos'] < nlpt:
+                k = state['zpos']
+                step = run['lpt'][k - 1] if k > 0 else None
+                draw_lpt_frame(fig, step, run['p'], meta['s'], run['t'],
+                               run['lb'], run['types'], xmax=xmax,
+                               ids=run['ids'], k=k, n=len(run['lpt']),
+                               base=run['base'], hint=hint)
+            else:
+                draw_frame(fig, run['history'], state['zpos'] - nlpt,
+                           run['p'], meta['s'], run['t'], run['lb'],
+                           run['types'], xmax=xmax, ids=run['ids'], hint=hint)
         else:
             draw_scenario_frame(fig, frames[state['idx']], meta, types, t)
         fig.canvas.draw_idle()
@@ -53,9 +69,10 @@ def run_scenario_mode(frames, meta, types, t):
 
     def zgoto(d):
         run = meta['runs'][state['zrun']]
-        ni = state['zidx'] + d
-        if 0 <= ni < len(run['history']):
-            state['zidx'] = ni
+        nlpt, nts = zoom_layout(run)
+        ni = state['zpos'] + d
+        if 0 <= ni < nlpt + nts:
+            state['zpos'] = ni
             show()
 
     def zgoto_record():
@@ -67,7 +84,7 @@ def run_scenario_mode(frames, meta, types, t):
         for i in range(1, len(hist)):
             if hist[i]['best'] < hist[i - 1]['best']:
                 best_i = i
-        state['zidx'] = best_i
+        state['zpos'] = len(run.get('lpt', [])) + 1 + best_i
         show()
 
     def on_key(event):
@@ -76,7 +93,7 @@ def run_scenario_mode(frames, meta, types, t):
             if state['mode'] == 'scenario':
                 state['mode'] = 'zoom'
                 state['zrun'] = state['last_run']
-                state['zidx'] = 0
+                state['zpos'] = 0
                 state['playing'] = False
             else:
                 state['mode'] = 'scenario'
@@ -108,7 +125,7 @@ def run_scenario_mode(frames, meta, types, t):
             elif k == 'b':
                 zgoto_record()
             elif k == 'home':
-                state['zidx'] = 0
+                state['zpos'] = 0
                 show()
 
     def on_tick():
