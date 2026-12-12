@@ -15,22 +15,15 @@ COL_GAP = 0.4    # зазор між колонками
 TYPE_COLOR = {name: color for name, _, color in TASK_TYPES}
 
 
-def chip_label(axis, xc, y, dur, label, right_x=None, dim=False):
-    """Номер завдання всередині фішки (для малих – праворуч у зазорі).
+def chip_label(axis, xc, y, dur, label, dim=False):
+    """Номер завдання всередині фішки; менша фішка – менший шрифт.
 
     dim – виконане завдання: фішка притлумлена, номер теж.
     """
-    if dur >= 12:
-        axis.text(xc, y + dur / 2, str(label), ha='center', va='center',
-                  fontsize=6.5, color='0.45' if dim else 'white',
-                  fontweight='bold')
-    elif dur >= 4:
-        axis.text(xc, y + dur / 2, str(label), ha='center', va='center',
-                  fontsize=5, color='0.45' if dim else 'white',
-                  fontweight='bold')
-    elif right_x is not None:
-        axis.text(right_x, y + dur / 2, str(label), ha='left', va='center',
-                  fontsize=5, color='0.55' if dim else '0.15')
+    fs = 6.5 if dur >= 8 else 5
+    axis.text(xc, y + dur / 2, str(label), ha='center', va='center',
+              fontsize=fs, color='0.45' if dim else 'white',
+              fontweight='bold')
 
 
 def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None, ids=None, hint=None,
@@ -71,7 +64,7 @@ def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None, ids=None, hint=None
         x0 = j * (COL_W + COL_GAP)
         ax_b.add_patch(Rectangle((x0, 0), COL_W, xmax, fill=False,
                                  lw=1.8, edgecolor='0.25'))
-        ax_b.text(x0 + COL_W / 2, -xmax * 0.025, f'VM{j + 1}\ns={s[j]:g}',
+        ax_b.text(x0 + COL_W / 2, -xmax * 0.05, f'VM{j + 1}\ns={s[j]:g}',
                   ha='center', va='top', fontsize=9)
         start = 0.0
         if base[j] > 0:
@@ -96,12 +89,11 @@ def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None, ids=None, hint=None
                                      edgecolor='red' if is_moved else '0.35',
                                      lw=2.2 if is_moved else 0.6,
                                      alpha=0.95))
-            if dur >= 1:
-                chip_label(ax_b, x0 + COL_W / 2, start, dur, disp(i),
-                           right_x=x0 + COL_W + 0.06)
+            chip_label(ax_b, x0 + COL_W / 2, start, dur, disp(i))
             start += dur
-        ax_b.text(x0 + COL_W / 2, loads[j] + xmax * 0.012, f'{loads[j]:g}',
-                  ha='center', va='bottom', fontsize=9, color='0.25')
+        if loads[j] > 0:
+            ax_b.text(x0 + COL_W / 2, loads[j] + xmax * 0.012, f'{loads[j]:g}',
+                      ha='center', va='bottom', fontsize=9, color='0.25')
 
     ax_b.axhline(lb, color='green', ls='--', lw=1.4)
     ax_b.axhline(entry['cmax'], color='red', lw=1.4)
@@ -111,7 +103,7 @@ def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None, ids=None, hint=None
               fontsize=9, va='center')
     ax_b.text(total_w + 0.18, lb, 'LB', color='green', fontsize=9, va='center')
     ax_b.set_xlim(-0.25, total_w + 0.95)
-    ax_b.set_ylim(xmax * 1.10, -xmax * 0.09)  # час іде вниз
+    ax_b.set_ylim(xmax * 1.10, -xmax * 0.115)  # час іде вниз
     ax_b.set_xticks([])
     ax_b.set_ylabel('час виконання')
     handles = [plt.Rectangle((0, 0), 1, 1, facecolor=c) for _, _, c in TASK_TYPES]
@@ -218,7 +210,7 @@ def draw_execution_frame(fig, x, loads, p, s, t, lb, types, tcur, cmax):
         x0 = j * (COL_W + COL_GAP)
         ax_b.add_patch(Rectangle((x0, 0), COL_W, xmax, fill=False,
                                  lw=1.8, edgecolor='0.25'))
-        ax_b.text(x0 + COL_W / 2, -xmax * 0.02, f'VM{j + 1}\ns={s[j]:g}',
+        ax_b.text(x0 + COL_W / 2, -xmax * 0.05, f'VM{j + 1}\ns={s[j]:g}',
                   ha='center', va='top', fontsize=9)
         start = 0.0
         for i in range(len(x)):
@@ -237,20 +229,19 @@ def draw_execution_frame(fig, x, loads, p, s, t, lb, types, tcur, cmax):
                                      alpha=0.35 if finished else 0.95,
                                      edgecolor='black' if active else '0.35',
                                      lw=1.8 if active else 0.6))
-            if dur >= 1:
-                chip_label(ax_b, x0 + COL_W / 2, start, dur, i,
-                           right_x=x0 + COL_W + 0.06, dim=finished)
+            chip_label(ax_b, x0 + COL_W / 2, start, dur, i, dim=finished)
             start += dur
-        ax_b.text(x0 + COL_W / 2, loads[j] + xmax * 0.012, f'{loads[j]:g}',
-                  ha='center', va='bottom', fontsize=9, color='0.25')
+        if loads[j] > 0:
+            ax_b.text(x0 + COL_W / 2, loads[j] + xmax * 0.012, f'{loads[j]:g}',
+                      ha='center', va='bottom', fontsize=9, color='0.25')
 
     ax_b.axhline(cmax, color='red', lw=1.4)
     ax_b.text(total_w + 0.18, cmax, 'Cmax', color='red', fontsize=9, va='center')
     ax_b.axhline(tcur, color='#08519c', lw=2)
-    ax_b.text(total_w + 0.18, tcur, f't = {tcur:g} с',
+    ax_b.text(total_w + 0.18, tcur - xmax * 0.015, f't = {tcur:g} с',
               color='#08519c', fontsize=9, va='center')
     ax_b.set_xlim(-0.25, total_w + 1.3)
-    ax_b.set_ylim(xmax * 1.10, -xmax * 0.09)
+    ax_b.set_ylim(xmax * 1.10, -xmax * 0.115)
     ax_b.set_xticks([])
     ax_b.set_ylabel('час виконання')
     handles = [plt.Rectangle((0, 0), 1, 1, facecolor=c) for _, _, c in TASK_TYPES]
@@ -312,7 +303,7 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
         x0 = j * (COL_W + COL_GAP)
         ax_b.add_patch(Rectangle((x0, 0), COL_W, xmax, fill=False,
                                  lw=1.8, edgecolor='0.25'))
-        ax_b.text(x0 + COL_W / 2, -xmax * 0.025, f'VM{j + 1}\ns={s[j]:g}',
+        ax_b.text(x0 + COL_W / 2, -xmax * 0.05, f'VM{j + 1}\ns={s[j]:g}',
                   ha='center', va='top', fontsize=9)
         start = 0.0
         if base[j] > 0:
@@ -336,13 +327,12 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
                                      facecolor=TYPE_COLOR[types[i]],
                                      edgecolor='red' if is_new else '0.35',
                                      lw=2.2 if is_new else 0.6, alpha=0.95))
-            if dur >= 1:
-                chip_label(ax_b, x0 + COL_W / 2, start, dur, disp(i),
-                           right_x=x0 + COL_W + 0.06)
+            chip_label(ax_b, x0 + COL_W / 2, start, dur, disp(i))
             start += dur
-        ax_b.text(x0 + COL_W / 2, max(loads[j], base[j]) + xmax * 0.012,
-                  f'{loads[j]:g}', ha='center', va='bottom', fontsize=9,
-                  color='0.25')
+        if max(loads[j], base[j]) > 0:
+            ax_b.text(x0 + COL_W / 2, max(loads[j], base[j]) + xmax * 0.012,
+                      f'{loads[j]:g}', ha='center', va='bottom', fontsize=9,
+                      color='0.25')
 
     cur = max(loads)
     ax_b.axhline(lb, color='green', ls='--', lw=1.4)
@@ -350,7 +340,7 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
     ax_b.text(total_w + 0.18, cur, 'Cmax', color='red', fontsize=9, va='center')
     ax_b.text(total_w + 0.18, lb, 'LB', color='green', fontsize=9, va='center')
     ax_b.set_xlim(-0.25, total_w + 0.95)
-    ax_b.set_ylim(xmax * 1.10, -xmax * 0.09)
+    ax_b.set_ylim(xmax * 1.10, -xmax * 0.115)
     ax_b.set_xticks([])
     ax_b.set_ylabel('час виконання')
     handles = [plt.Rectangle((0, 0), 1, 1, facecolor=c) for _, _, c in TASK_TYPES]
@@ -493,7 +483,7 @@ def draw_scenario_frame(fig, frame, meta, types, t):
         x0 = j * (COL_W + COL_GAP)
         ax_b.add_patch(Rectangle((x0, 0), COL_W, xmax, fill=False,
                                  lw=1.8, edgecolor='0.25'))
-        ax_b.text(x0 + COL_W / 2, -xmax * 0.02, f'VM{j + 1}\ns={s[j]:g}',
+        ax_b.text(x0 + COL_W / 2, -xmax * 0.05, f'VM{j + 1}\ns={s[j]:g}',
                   ha='center', va='top', fontsize=9)
         for i, (jj, st, en) in committed.items():
             if jj != j:
@@ -512,9 +502,7 @@ def draw_scenario_frame(fig, frame, meta, types, t):
                                      facecolor=TYPE_COLOR[types[i]],
                                      edgecolor=edge, lw=lw,
                                      alpha=0.35 if finished else 0.95))
-            if dur >= 1:
-                chip_label(ax_b, x0 + COL_W / 2, st, dur, i,
-                           right_x=x0 + COL_W + 0.06, dim=finished)
+            chip_label(ax_b, x0 + COL_W / 2, st, dur, i, dim=finished)
 
     # моменти надходжень (без підписів)
     for tau, _cnt in meta['arrivals']:
@@ -524,10 +512,10 @@ def draw_scenario_frame(fig, frame, meta, types, t):
     ax_b.text(total_w + 0.18, final_end, 'Cmax', color='red',
               fontsize=9, va='center')
     ax_b.axhline(tcur, color='#08519c', lw=2)
-    ax_b.text(total_w + 0.18, tcur, f't = {tcur:g}',
+    ax_b.text(total_w + 0.18, tcur - xmax * 0.015, f't = {tcur:g}',
               color='#08519c', fontsize=9, va='center')
     ax_b.set_xlim(-0.25, total_w + 0.95)
-    ax_b.set_ylim(xmax * 1.12, -xmax * 0.09)
+    ax_b.set_ylim(xmax * 1.12, -xmax * 0.115)
     ax_b.set_xticks([])
     ax_b.set_ylabel('модельний час, с')
     handles = [plt.Rectangle((0, 0), 1, 1, facecolor=c) for _, _, c in TASK_TYPES]
