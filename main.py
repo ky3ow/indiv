@@ -15,7 +15,8 @@ def main():
     ap.add_argument('--n-long', type=int, default=4, help='кількість завдань типу "відео"')
     ap.add_argument('--n-med', type=int, default=8, help='кількість завдань типу "звіти"')
     ap.add_argument('--n-short', type=int, default=12, help='кількість завдань типу "конвертація"')
-    ap.add_argument('--m', type=int, default=6, help='кількість VM')
+    ap.add_argument('--m', type=int, default=6,
+                    help='кількість VM у статичному пакеті (сценарій задається config.toml/data.py)')
     ap.add_argument('--seed', type=int, default=None,
                     help='сід генератора (за замовчуванням спільний DEFAULT_SEED з data.py)')
     ap.add_argument('--tenure', type=int, default=None, help='термін дії заборони (за замовчуванням (n+m)/2)')
@@ -93,7 +94,7 @@ def main():
     if args.gui:
         from tabu.dynamic import run_scenario
         from tabu.step import run_scenario_mode
-        sp, ss, stypes, groups = make_scenario(m=args.m, seed=seed)
+        sp, ss, stypes, groups = make_scenario(seed=seed)
         st = times_matrix(sp, ss)
         frames, meta, summary = run_scenario(sp, ss, st, stypes, groups,
                                              tenure=args.tenure,

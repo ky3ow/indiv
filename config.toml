@@ -1,53 +1,95 @@
-# Конфігурації для дослідження впливу параметрів tabu search на динамічний
-# сценарій (стартовий беклог + хвилі надходжень; сід за замовчуванням з data.py).
+# Конфігурації для дослідження впливу параметрів tabu search і складу даних
+# на динамічний сценарій (стартовий беклог + хвилі надходжень).
 #
 # Запуск:
 #   .venv/bin/python main.py --configs all
-#   .venv/bin/python main.py --configs baseline,no_swap
+#   .venv/bin/python main.py --configs configs.base,configs.lots_deep
 #
-# Параметри (відсутні – береться значення за замовчуванням):
-#   tenure    – термін дії заборони, ітерацій (за замовчуванням (n+m)/2)
-#   use_swap  – обмін двох завдань між машинами в околиці ходів
-#   patience  – зупинка після N ітерацій без покращення рекорду (за замовч. 25)
-#   max_iter  – максимальна кількість ітерацій пошуку (за замовчуванням 200)
+# Структура: [presets.<назва>] – пресети з довільними параметрами;
+# [configs.<назва>] – конфігурації. Параметри конфігурації визначаються так:
+#   за основу береться configs.base, поверх мержаться пресети зі списку
+#   include (у порядку переліку), поверх – власні ключі конфігурації.
+#   Ключі include і comment не є параметрами.
+#
+# Параметри даних:
+#   backlog    – стартовий беклог: [відео, звіти, конвертація]
+#   arrivals   – моменти надходження хвиль, с (кількість = кількість хвиль)
+#   wave       – склад кожної хвилі: [[відео, звіти, конвертація], ...]
+#   vm_speeds  – швидкості VM; кількість елементів = кількість VM
+# Параметри tabu search:
+#   tenure     – термін дії заборони, ітерацій (відсутній – (n+m)/2)
+#   use_swap   – обмін двох завдань між машинами в околиці ходів
+#   patience   – зупинка після N ітерацій без покращення рекорду
+#   max_iter   – максимальна кількість ітерацій пошуку
 
-[[config]]
-name = "baseline"
-comment = "дефолтні параметри: tenure (n+m)/2, swap увімкнено, patience 25"
+# ============================ пресети ============================
 
-[[config]]
-name = "tenure_3"
-tenure = 3
-comment = "коротка пам'ять заборон – ризик циклів"
+[presets.default_vms]
+vm_speeds = [0.5, 0.5, 1.0, 1.0, 1.0, 2.0]
 
-[[config]]
-name = "tenure_30"
-tenure = 30
-comment = "довга пам'ять заборон – ризик пропустити хороші ходи"
+[presets.small_park]
+comment = "компактний парк: 4 VM"
+vm_speeds = [0.5, 1.0, 1.0, 2.0]
 
-[[config]]
-name = "no_swap"
-use_swap = false
-comment = "околиця лише з перенесень (move)"
+[presets.wide_park]
+comment = "розширений парк: 8 VM"
+vm_speeds = [0.5, 0.5, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0]
 
-[[config]]
-name = "patience_10"
-patience = 10
-comment = "рання зупинка"
+[presets.lots_tasks]
+comment = "важливіший сценарій: більший беклог і хвилі"
+backlog = [6, 12, 12]
+arrivals = [12, 24, 36]
+wave = [[2, 3, 3], [3, 3, 2], [2, 3, 3]]
 
-[[config]]
-name = "patience_60"
-patience = 60
-comment = "пізня зупинка – глибший пошук"
-
-[[config]]
-name = "thorough"
+[presets.deep_search]
+comment = "глибокий пошук: довга терплячість і високий ліміт ітерацій"
 patience = 60
 max_iter = 400
-comment = "глибокий пошук: довга терплячість і високий ліміт ітерацій"
 
-[[config]]
-name = "tenure_3_no_swap"
+# ========================== конфігурації ==========================
+
+[configs.base]
+comment = "базова конфігурація: усі параметри явні"
+backlog = [4, 8, 8]
+arrivals = [12, 24, 36]
+wave = [[1, 2, 2], [2, 2, 1], [1, 2, 2]]
+vm_speeds = [0.5, 0.5, 1.0, 1.0, 1.0, 2.0]
+use_swap = true
+patience = 25
+max_iter = 200
+
+[configs.tenure_3]
+comment = "коротка пам'ять заборон – ризик циклів"
+tenure = 3
+
+[configs.tenure_30]
+comment = "довга пам'ять заборон – ризик пропустити хороші ходи"
+tenure = 30
+
+[configs.no_swap]
+comment = "околиця лише з перенесень (move)"
+use_swap = false
+
+[configs.patience_10]
+comment = "рання зупинка"
+patience = 10
+
+[configs.deep]
+include = ["deep_search"]
+
+[configs.small_park]
+include = ["small_park"]
+
+[configs.wide_park]
+include = ["wide_park"]
+
+[configs.lots_tasks]
+include = ["lots_tasks"]
+
+[configs.lots_deep]
+include = ["lots_tasks", "deep_search"]
+
+[configs.tenure_3_no_swap]
+comment = "найбідніша околиця з найкоротшою пам'яттю"
 tenure = 3
 use_swap = false
-comment = "найбідніша околиця з найкоротшою пам'яттю"

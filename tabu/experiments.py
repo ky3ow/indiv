@@ -1,38 +1,83 @@
 # -*- coding: utf-8 -*-
-"""Пакетний прогін конфігурацій tabu search (config.toml) з текстовим звітом.
+"""Пакетний прогін конфігурацій (config.toml) з текстовим звітом.
 
---configs all            – усі конфігурації з файлу;
---configs a,b            – лише названі.
-Для кожної конфігурації проганяється той самий динамічний сценарій
-(спільний сид з data.py), звіт – по кожному переплануванні:
-LPT-старт, рекорд tabu search, глибина рекорду, критерій доступу, фінал.
+--configs all   – усі конфігурації з файлу;
+--configs a,b    – лише названі (з чи без префікса configs.).
+
+Формат config.toml: [presets.<назва>] і [configs.<назва>] (мапа, не масив).
+Параметри конфігурації: configs.base -> пресети з include (по порядку) ->
+власні ключі. Параметри даних (backlog, arrivals, wave, vm_speeds) і
+tabu search (tenure, use_swap, patience, max_iter) описані у config.toml.
 """
 import tomllib
 
 from .data import DEFAULT_SEED, make_scenario, times_matrix
 from .dynamic import run_scenario
 
+DATA_KEYS = ('backlog', 'arrivals', 'wave', 'vm_speeds')
+TS_KEYS = ('tenure', 'use_swap', 'patience', 'max_iter')
+NON_PARAMS = ('include', 'comment')
+
+
+def _merge(dst, src):
+    for k, v in src.items():
+        if k not in NON_PARAMS:
+            dst[k] = v
+
 
 def load_configs(path, names_arg):
-    """Читає config.toml і повертає список словників обраних конфігурацій."""
+    """Читає config.toml, розв'язує include; повертає мапу назва -> параметри."""
     with open(path, 'rb') as f:
         data = tomllib.load(f)
-    configs = data.get('config', [])
-    if not configs:
-        raise SystemExit(f'у {path} немає жодної таблиці [[config]]')
-    known = [c.get('name') for c in configs]
+    presets = data.get('presets', {})
+    configs = data.get('configs', {})
+    if not configs or not isinstance(configs, dict):
+        raise SystemExit(f'у {path} немає мапи [configs.<назва>]')
+    if 'base' not in configs:
+        raise SystemExit(f'у {path} немає [configs.base] – бази параметрів')
+
+    resolved = {}
+
+    def resolve(name, seen=()):
+        if name in resolved:
+            return resolved[name]
+        if name in seen:
+            raise SystemExit('цикл include: ' + ' -> '.join(seen + (name,)))
+        cfg = configs[name]
+        params = {} if name == 'base' else dict(resolve('base'))
+        for inc in cfg.get('include', []):
+            if inc in presets:
+                _merge(params, presets[inc])
+            elif inc in configs:
+                _merge(params, resolve(inc, seen + (name,)))
+            else:
+                raise SystemExit(f'невідомий пресет/конфігурація: {inc}')
+        _merge(params, cfg)
+        resolved[name] = params
+        return params
+
+    for name in configs:
+        resolve(name)
+
+    unknown_keys = {k for params in resolved.values() for k in params
+                    if k not in DATA_KEYS + TS_KEYS}
+    if unknown_keys:
+        raise SystemExit('невідомі параметри у config.toml: '
+                         + ', '.join(sorted(unknown_keys)))
+
     if names_arg.strip().lower() == 'all':
-        return configs
-    names = [n.strip() for n in names_arg.split(',') if n.strip()]
-    unknown = [n for n in names if n not in known]
+        return resolved
+    names = [n.strip().removeprefix('configs.') for n in names_arg.split(',')
+             if n.strip()]
+    unknown = [n for n in names if n not in resolved]
     if unknown:
         raise SystemExit('невідомі конфігурації: ' + ', '.join(unknown)
-                         + '\nнаявні: ' + ', '.join(known))
-    return [c for c in configs if c.get('name') in names]
+                         + '\nнаявні: ' + ', '.join(resolved))
+    return {n: resolved[n] for n in names}
 
 
 def _wave_report(run):
-    """Рядки звіту одного перепланування."""
+    """(LPT, рекорд, ітерація рекорду, ітерацій, доступів, заблокованих/іт.)"""
     h = run['history']
     lpt = h[0]['cmax']
     best = min(e['best'] for e in h)
@@ -48,15 +93,13 @@ def run_configs(names_arg, seed=None, config_path='config.toml'):
         seed = DEFAULT_SEED
     configs = load_configs(config_path, names_arg)
 
-    p, s, types, groups = make_scenario(seed=seed)
-    t = times_matrix(p, s)
-    print(f'сценарій: {len(p)} завдань, {len(groups)} хвилі надходжень, '
-          f'{len(s)} VM, сид {seed}')
+    compare = []   # (назва, VM, завдань, фінал, покращення, серединний рекорд)
+    for name, params in configs.items():
+        scenario = {k: params[k] for k in DATA_KEYS if k in params} or None
+        p, s, types, groups = make_scenario(seed=seed, **(scenario or {}))
+        t = times_matrix(p, s)
+        n_backlog = len(groups[0][1])
 
-    compare = []   # (назва, фінал, сумарне покращення, серединна глибина рекорду)
-    for cfg in configs:
-        params = {k: v for k, v in cfg.items()
-                  if k not in ('name', 'comment')}
         frames, meta, summary = run_scenario(
             p, s, t, types, groups,
             tenure=params.get('tenure'),
@@ -64,11 +107,15 @@ def run_configs(names_arg, seed=None, config_path='config.toml'):
             patience=params.get('patience', 25),
             max_iter=params.get('max_iter', 200))
 
-        pstr = (', '.join(f'{k}={v}' for k, v in params.items())
-                if params else 'дефолтні параметри')
-        print(f'\n=== {cfg["name"]}  ({pstr})')
-        if cfg.get('comment'):
-            print(f'    {cfg["comment"]}')
+        print(f'\n=== configs.{name}')
+        if params.get('comment'):
+            print(f'    {params["comment"]}')
+        tsp = ', '.join(f'{k}={params[k]}' for k in TS_KEYS if k in params) \
+            or 'tabu: дефолтні параметри'
+        print(f'    дані: беклог {n_backlog}, хвилі +'
+              + '/+'.join(str(len(ids)) for _, ids in groups[1:])
+              + f' о t={", ".join(str(g[0]) for g in groups[1:])}; '
+              f'{len(s)} VM (s={",".join(f"{x:g}" for x in s)}); {tsp}')
 
         tot_lpt = tot_gain = 0.0
         depths = []
@@ -85,12 +132,12 @@ def run_configs(names_arg, seed=None, config_path='config.toml'):
         print(f'  фінальне завершення сценарію: t = {meta["final_end"]:g} с, '
               f'сумарне покращення проти LPT: {tot_gain:g} с '
               f'({tot_gain / tot_lpt * 100:.1f} % від сумарного Cmax LPT)')
-        compare.append((cfg['name'], meta['final_end'], tot_gain,
+        compare.append((name, len(s), len(p), meta['final_end'], tot_gain,
                         sum(depths) / len(depths)))
 
     print('\nПорівняння конфігурацій')
-    print(f'  {"конфігурація":20}{"фінал":>8}{"покращення":>12}'
-          f'{"рекорд @":>10}')
-    for name, fend, gain, depth in compare:
-        print(f'  {name:20}{fend:>8g}{gain:>12g}'
+    print(f'  {"конфігурація":20}{"VM":>4}{"завдань":>9}{"фінал":>8}'
+          f'{"покращення":>12}{"рекорд @":>10}')
+    for name, m, n, fend, gain, depth in compare:
+        print(f'  {name:20}{m:>4d}{n:>9d}{fend:>8g}{gain:>12g}'
               f'{depth:>10.1f}')
