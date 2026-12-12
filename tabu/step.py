@@ -23,12 +23,15 @@ def run_scenario_mode(frames, meta, types, t):
     Z – зум у перепланування поточної хвилі: спочатку покрокова побудова
     стартового розкладу за LPT (по одному завданню), далі ітерації tabu.
     Z – назад до сценарію.
+    [ / ] – у сценарії: до попереднього/наступного надходження завдань;
+            у зумі: до початку/кінця побудови LPT (без переходу до tabu).
     """
     from .render import draw_lpt_frame
 
     fig = plt.figure(figsize=(13.5, 7.2))
     state = {'idx': 0, 'playing': False, 'interval': 1000.0,
              'mode': 'scenario', 'zpos': 0, 'zrun': 0, 'last_run': 0}
+    arrivals = [i for i, f in enumerate(frames) if f['queued']]
 
     def zoom_layout(run):
         """(кількість кадрів LPT, кількість кадрів ітерацій) у зумі."""
@@ -40,7 +43,8 @@ def run_scenario_mode(frames, meta, types, t):
             nlpt, nts = zoom_layout(run)
             xmax = max(e['cmax'] for e in run['history']) * 1.02
             hint = ('пробіл: пуск/пауза · \u2192/\u2190: крок · '
-                    'B: до рекордного розв\u2019язку · Home: початок · '
+                    'B: до рекордного розв\u2019язку · '
+                    '\u005d: кінець LPT · \u005b: початок LPT · Home: початок · '
                     'Z: назад до сценарію')
             if state['zpos'] < nlpt:
                 k = state['zpos']
@@ -108,6 +112,17 @@ def run_scenario_mode(frames, meta, types, t):
                 goto(state['idx'] + 1)
             elif k == 'left':
                 goto(state['idx'] - 1)
+            elif k == ']':          # до наступного надходження завдань
+                nxt = next((i for i in arrivals if i > state['idx']), None)
+                if nxt is not None:
+                    state['playing'] = False
+                    goto(nxt)
+            elif k == '[':          # до попереднього надходження
+                prv = next((i for i in reversed(arrivals)
+                            if i < state['idx']), None)
+                if prv is not None:
+                    state['playing'] = False
+                    goto(prv)
             elif k == 'up':
                 state['interval'] = max(100.0, state['interval'] / 2)
                 timer.set_interval(int(state['interval']))
@@ -125,6 +140,22 @@ def run_scenario_mode(frames, meta, types, t):
                 zgoto(-1)
             elif k == 'b':
                 zgoto_record()
+            elif k == ']':          # пропустити покрокову побудову LPT
+                run = meta['runs'][state['zrun']]
+                nlpt, _nts = zoom_layout(run)
+                if state['zpos'] < nlpt - 1:
+                    state['zpos'] = nlpt - 1
+                    show()
+            elif k == '[':          # назад: з tabu до кінця LPT, потім початок
+                run = meta['runs'][state['zrun']]
+                nlpt, _nts = zoom_layout(run)
+                if state['zpos'] >= nlpt:
+                    state['zpos'] = nlpt - 1
+                elif state['zpos'] > 0:
+                    state['zpos'] = 0
+                else:
+                    return
+                show()
             elif k == 'home':
                 state['zpos'] = 0
                 show()
