@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Рендер кадру ітерації: коробки-VM з фішками завдань, збіжність, кандидати ходу.
+"""Рендер кадру ітерації: вертикальні колонки-VM з фішками завдань,
+збіжність, кандидати ходу.
 
 Одна функція draw_frame малює кадр за записом логу – її використовують
 і покроковий режим, і експорт стоп-кадрів для звіту.
@@ -7,29 +8,40 @@
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
-VM_BOX_H = 1.0          # висота коробки VM
-VM_GAP = 0.25           # вертикальний зазор між коробками
-TASK_CMAP = plt.get_cmap('tab20')
+from .data import TASK_TYPES
+from .dynamic import QUEUE_CHIP_H
+
+COL_W = 1.0      # ширина колонки VM
+COL_GAP = 0.4    # зазор між колонками
+TYPE_COLOR = {name: color for name, _, color in TASK_TYPES}
 
 
-def _boxes_axis(fig, rect):
-    return fig.add_axes(rect)
+def chip_label(axis, xc, y, dur, i, right_x=None):
+    """Номер завдання всередині фішки (для малих – праворуч у зазорі)."""
+    if dur >= 12:
+        axis.text(xc, y + dur / 2, str(i), ha='center', va='center',
+                  fontsize=6.5, color='white', fontweight='bold')
+    elif dur >= 4:
+        axis.text(xc, y + dur / 2, str(i), ha='center', va='center',
+                  fontsize=5, color='white', fontweight='bold')
+    elif right_x is not None:
+        axis.text(right_x, y + dur / 2, str(i), ha='left', va='center',
+                  fontsize=5, color='0.15')
 
 
-def draw_frame(fig, log, idx, p, s, t, lb, xmax=None):
-    """Малює кадр ітерації idx у.fig (фігура очищається)."""
+def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None):
+    """Малює кадр ітерації idx у fig (фігура очищається)."""
     fig.clear()
     entry = log[idx]
     m = len(s)
     if xmax is None:
         xmax = max(e['cmax'] for e in log) * 1.02
 
-    # ---- розклад слів: ширина = загальна 1, права колонка = 0.42 ----
-    ax_b = fig.add_axes([0.03, 0.06, 0.55, 0.82])
-    ax_c = fig.add_axes([0.63, 0.55, 0.34, 0.33])
-    ax_k = fig.add_axes([0.63, 0.10, 0.34, 0.33])
+    ax_b = fig.add_axes([0.03, 0.06, 0.48, 0.80])
+    ax_c = fig.add_axes([0.56, 0.53, 0.40, 0.33])
+    ax_k = fig.add_axes([0.56, 0.10, 0.40, 0.33])
 
-    # ================= панель 1: коробки-VM =================
+    # ================= панель 1: колонки-VM =================
     x = entry['x']
     loads = entry['loads']
     moved = entry['move']
@@ -39,39 +51,52 @@ def draw_frame(fig, log, idx, p, s, t, lb, xmax=None):
         hi = {moved[0], moved[1]}
     else:
         hi = set()
+
+    total_w = m * (COL_W + COL_GAP) - COL_GAP
     for j in range(m):
-        y0 = (m - 1 - j) * (VM_BOX_H + VM_GAP)
-        ax_b.add_patch(Rectangle((0, y0), xmax, VM_BOX_H, fill=False,
+        x0 = j * (COL_W + COL_GAP)
+        ax_b.add_patch(Rectangle((x0, 0), COL_W, xmax, fill=False,
                                  lw=1.8, edgecolor='0.25'))
-        ax_b.text(-xmax * 0.015, y0 + VM_BOX_H / 2, f'VM{j + 1} (s={s[j]:g})',
-                  ha='right', va='center', fontsize=10)
+        ax_b.text(x0 + COL_W / 2, -xmax * 0.025, f'VM{j + 1}\ns={s[j]:g}',
+                  ha='center', va='top', fontsize=9)
         start = 0.0
         for i in range(len(x)):
             if x[i] != j:
                 continue
             dur = t[i][j]
             is_moved = i in hi
-            ax_b.add_patch(Rectangle((start, y0 + 0.15), dur, VM_BOX_H - 0.3,
-                                     facecolor=TASK_CMAP(i % 20),
-                                     edgecolor='red' if is_moved else 'none',
-                                     lw=2.2 if is_moved else 0,
+            ax_b.add_patch(Rectangle((x0 + 0.07, start), COL_W - 0.14, dur,
+                                     facecolor=TYPE_COLOR[types[i]],
+                                     edgecolor='red' if is_moved else '0.35',
+                                     lw=2.2 if is_moved else 0.6,
                                      alpha=0.95))
-            if is_moved and entry['kind'] == 'move':
-                ax_b.annotate('', xy=(start + dur / 2, y0 + VM_BOX_H),
-                              xytext=(start + dur / 2, y0 + VM_BOX_H + 0.45),
-                              arrowprops=dict(arrowstyle='->', color='red', lw=1.6))
+            if dur >= 1:
+                chip_label(ax_b, x0 + COL_W / 2, start, dur, i,
+                           right_x=x0 + COL_W + 0.06)
             start += dur
-        ax_b.text(xmax * 1.01, y0 + VM_BOX_H / 2, f'L={loads[j]:.0f}',
-                  ha='left', va='center', fontsize=9, color='0.2')
+        ax_b.text(x0 + COL_W / 2, loads[j] + xmax * 0.012, f'{loads[j]:g}',
+                  ha='center', va='bottom', fontsize=9, color='0.25')
 
-    ax_b.axvline(lb, color='green', ls='--', lw=1.4, label='LB')
-    ax_b.axvline(entry['cmax'], color='red', lw=1.4, label='Cmax')
-    ax_b.set_xlim(-xmax * 0.18, xmax * 1.12)
-    ax_b.set_ylim(-0.3, m * (VM_BOX_H + VM_GAP) - VM_GAP + 0.3)
-    ax_b.set_yticks([])
-    ax_b.set_xlabel('час, умовні одиниці')
-    ax_b.set_title(f'Розподіл завдань між VM (ітерація {idx})', fontsize=11)
-    ax_b.legend(loc='lower right', fontsize=8, framealpha=0.9)
+    ax_b.axhline(lb, color='green', ls='--', lw=1.4)
+    ax_b.axhline(entry['cmax'], color='red', lw=1.4)
+    if entry['cmax'] > lb + 1e-9:
+        ax_b.axhspan(lb, entry['cmax'], color='red', alpha=0.07)
+    ax_b.text(total_w + 0.18, entry['cmax'], 'Cmax', color='red',
+              fontsize=9, va='center')
+    ax_b.text(total_w + 0.18, lb, 'LB', color='green', fontsize=9, va='center')
+    ax_b.set_xlim(-0.25, total_w + 0.95)
+    ax_b.set_ylim(xmax * 1.10, -xmax * 0.09)  # час іде вниз
+    ax_b.set_xticks([])
+    ax_b.set_ylabel('час виконання')
+    handles = [plt.Rectangle((0, 0), 1, 1, facecolor=c) for _, _, c in TASK_TYPES]
+    handles.append(plt.Rectangle((0, 0), 1, 1, facecolor='white',
+                                 edgecolor='red', lw=2))
+    labels = [name for name, _, _ in TASK_TYPES] + ['хід цієї ітерації']
+    ax_b.legend(handles=handles, labels=labels,
+                loc='lower right', fontsize=8, framealpha=0.9)
+    ax_b.set_title('Розподіл завдань між VM (ітерація %d)\n'
+                   'червона рамка – завдання, переміщене на цій ітерації' % idx,
+                   fontsize=10)
 
     # ================= панель 2: збіжність =================
     xs = [e['it'] for e in log[:idx + 1]]
@@ -82,8 +107,7 @@ def draw_frame(fig, log, idx, p, s, t, lb, xmax=None):
     ax_c.axhline(lb, color='green', ls='--', lw=1)
     ax_c.axvline(idx, color='red', lw=1, alpha=0.6)
     ax_c.set_xlim(0, max(1, len(log) - 1))
-    ymax = max(e['cmax'] for e in log) * 1.05
-    ax_c.set_ylim(lb * 0.97, ymax)
+    ax_c.set_ylim(lb * 0.97, max(e['cmax'] for e in log) * 1.05)
     ax_c.set_xlabel('ітерація')
     ax_c.set_ylabel('Cmax')
     ax_c.set_title('Збіжність', fontsize=11)
@@ -127,14 +151,254 @@ def draw_frame(fig, log, idx, p, s, t, lb, xmax=None):
         ax_k.set_ylim(lb * 0.98, max(heights) * 1.03)
 
     # ================= заголовок кадру =================
-    it_best = max(range(idx + 1), key=lambda k: log[k]['best'])
     fig.suptitle(
         f'Ітерація {idx}/{len(log) - 1}    '
-        f'поточний Cmax = {entry["cmax"]:.1f}    '
-        f'рекорд = {entry["best"]:.1f}    '
+        f'поточний Cmax = {entry["cmax"]:g}    '
+        f'рекорд = {entry["best"]:g}    '
         f'нижня межа LB = {lb:.1f}    '
         f'заблокованих ходів: {entry["blocked"]}',
         fontsize=11, y=0.97)
     fig.text(0.03, 0.005,
+             'пробіл: пуск/пауза · \u2192/\u2190: крок · \u2191/\u2193: швидкість · Home: початок · E: виконати фінальний розклад',
+             fontsize=8, color='0.35')
+
+
+def draw_execution_frame(fig, x, loads, p, s, t, lb, types, tcur, cmax):
+    """Кадр програвання фінального розкладу в модельному часі tcur.
+
+    Фішки над курсором – виконані (погаслені), під курсором – ще не початі,
+    перетинає курсор – виконується зараз.
+    """
+    fig.clear()
+    m = len(s)
+    xmax = cmax * 1.06
+
+    ax_b = fig.add_axes([0.03, 0.06, 0.58, 0.82])
+    ax_i = fig.add_axes([0.66, 0.25, 0.31, 0.45])
+
+    total_w = m * (COL_W + COL_GAP) - COL_GAP
+    done = 0
+    running = 0
+    for j in range(m):
+        x0 = j * (COL_W + COL_GAP)
+        ax_b.add_patch(Rectangle((x0, 0), COL_W, xmax, fill=False,
+                                 lw=1.8, edgecolor='0.25'))
+        ax_b.text(x0 + COL_W / 2, -xmax * 0.02, f'VM{j + 1}\ns={s[j]:g}',
+                  ha='center', va='top', fontsize=9)
+        start = 0.0
+        for i in range(len(x)):
+            if x[i] != j:
+                continue
+            dur = t[i][j]
+            finished = tcur >= start + dur
+            active = (not finished) and tcur >= start
+            if finished:
+                done += 1
+            if active:
+                running += 1
+            face = TYPE_COLOR[types[i]]
+            ax_b.add_patch(Rectangle((x0 + 0.07, start), COL_W - 0.14, dur,
+                                     facecolor=face,
+                                     alpha=0.25 if finished else 0.95,
+                                     edgecolor='black' if active else '0.35',
+                                     lw=1.8 if active else 0.6))
+            if dur >= 1:
+                chip_label(ax_b, x0 + COL_W / 2, start, dur, i,
+                           right_x=x0 + COL_W + 0.06)
+            start += dur
+        ax_b.text(x0 + COL_W / 2, loads[j] + xmax * 0.012, f'{loads[j]:g}',
+                  ha='center', va='bottom', fontsize=9, color='0.25')
+
+    ax_b.axhline(cmax, color='red', lw=1.4)
+    ax_b.text(total_w + 0.18, cmax, 'Cmax', color='red', fontsize=9, va='center')
+    ax_b.axhline(tcur, color='#08519c', lw=2)
+    ax_b.text(total_w + 0.18, tcur, f't = {tcur:g} с',
+              color='#08519c', fontsize=9, va='center')
+    ax_b.set_xlim(-0.25, total_w + 1.3)
+    ax_b.set_ylim(xmax * 1.10, -xmax * 0.09)
+    ax_b.set_xticks([])
+    ax_b.set_ylabel('час виконання')
+    handles = [plt.Rectangle((0, 0), 1, 1, facecolor=c) for _, _, c in TASK_TYPES]
+    ax_b.legend(handles=handles, labels=[n for n, _, _ in TASK_TYPES],
+                loc='lower right', fontsize=8, framealpha=0.9)
+    ax_b.set_title('Виконання фінального розкладу в модельному часі\n'
+                   'курсор t – поточний момент; погаслі фішки – вже виконані',
+                   fontsize=10)
+
+    share = tcur / cmax * 100 if cmax else 0
+    ax_i.axis('off')
+    lines = [
+        f'модельний час:  t = {tcur:g} с',
+        f'прогрес: {share:.0f} %',
+        '',
+        f'виконано завдань: {done}/{len(p)}',
+        f'виконується зараз: {running}',
+        '',
+        f'Cmax (кінець пакету) = {cmax:g} с',
+        f'LB = {lb:g} с',
+    ]
+    if tcur >= cmax:
+        lines += ['', 'усі завдання виконано –', 'пакет завершено']
+    ax_i.text(0.0, 0.5, '\n'.join(lines), fontsize=12, va='center')
+
+    fig.suptitle('Програвання фінального розкладу', fontsize=12, y=0.96)
+    fig.text(0.03, 0.005,
+             'пробіл: пуск/пауза · \u2192/\u2190: ±30 с · Home: з початку · E: назад до пошуку',
+             fontsize=8, color='0.35')
+
+
+def draw_scenario_frame(fig, frame, meta, types, t):
+    """Кадр динамічного сценарію.
+
+    Зліва – черга надходжень: нові завдання з'являються там на кадрі
+    надходження; на кадрі плану вони «перелітають» у VM (стрілки).
+    Права панель – раціонале останнього перепланування: для найбільшого
+    нового завдання – час завершення при розміщенні в кінець черги
+    кожної VM (обраний варіант – зелений).
+    """
+    fig.clear()
+    s = meta['s']
+    m = meta['m']
+    tcur = frame['t']
+    committed = frame['committed']
+    moved = frame['moved']
+    queued = frame['queued']     # [(task, y)]
+    arrows = frame['arrows']     # {task: y}
+    panel = frame['panel']
+    p = meta['p']
+    if frame['cmax'] is not None:
+        final_end = frame['cmax']
+    elif committed:
+        final_end = max(en for (_, _, en) in committed.values())
+    else:
+        final_end = 1.0
+    xmax = max(final_end * 1.06, 1.0)
+
+    ax_b = fig.add_axes([0.05, 0.06, 0.53, 0.80])
+    ax_p = fig.add_axes([0.62, 0.10, 0.35, 0.68])
+
+    # ================= черга надходжень + колонки-VM =================
+    total_w = m * (COL_W + COL_GAP) - COL_GAP
+    q0 = -(COL_W + COL_GAP)
+
+    def chip(axis, x0, y, dur, i, height=None, **kw):
+        edge = kw.pop('edgecolor', '0.35')
+        lw = kw.pop('lw', 0.6)
+        h = dur if height is None else height
+        axis.add_patch(Rectangle((x0 + 0.07, y), COL_W - 0.14, h,
+                                  facecolor=TYPE_COLOR[types[i]],
+                                  edgecolor=edge, lw=lw, **kw))
+        if height is None:
+            chip_label(axis, x0 + COL_W / 2, y, dur, i,
+                       right_x=x0 + COL_W + 0.06)
+        else:
+            axis.text(x0 + COL_W / 2, y + h / 2, str(i), ha='center',
+                      va='center', fontsize=6, color='white',
+                      fontweight='bold')
+
+    # черга
+    ax_b.add_patch(Rectangle((q0, 0), COL_W, meta['queue_h'], fill=False,
+                             lw=1.8, edgecolor='0.25'))
+    ax_b.text(q0 + COL_W / 2, -xmax * 0.02, 'черга', ha='center',
+              va='top', fontsize=9, color='0.25')
+    for i, y in queued:
+        chip(ax_b, q0, y, 0, i, height=QUEUE_CHIP_H, alpha=0.95)
+
+    # привиди фішок у черзі (звідки полетіли) + стрілки
+    for i, qy in arrows.items():
+        ax_b.add_patch(Rectangle((q0 + 0.07, qy), COL_W - 0.14, QUEUE_CHIP_H,
+                                 facecolor=TYPE_COLOR[types[i]], alpha=0.15,
+                                 edgecolor='none'))
+        j, st, en = committed[i]
+        tx = j * (COL_W + COL_GAP) + COL_W / 2
+        ax_b.annotate('', xy=(tx, (st + en) / 2),
+                      xytext=(q0 + COL_W, qy + QUEUE_CHIP_H / 2),
+                      arrowprops=dict(arrowstyle='->', color='0.2', lw=1.2))
+
+    # колонки VM
+    done = running = queued_n = 0
+    for j in range(m):
+        x0 = j * (COL_W + COL_GAP)
+        ax_b.add_patch(Rectangle((x0, 0), COL_W, xmax, fill=False,
+                                 lw=1.8, edgecolor='0.25'))
+        ax_b.text(x0 + COL_W / 2, -xmax * 0.02, f'VM{j + 1}\ns={s[j]:g}',
+                  ha='center', va='top', fontsize=9)
+        for i, (jj, st, en) in committed.items():
+            if jj != j:
+                continue
+            dur = en - st
+            finished = tcur >= en
+            active = (not finished) and tcur >= st
+            if finished:
+                done += 1
+            elif active:
+                running += 1
+            else:
+                queued_n += 1
+            edge, lw = '0.35', 0.6
+            if i in moved:
+                edge, lw = 'red', 2.2
+            elif active:
+                edge, lw = 'black', 1.8
+            chip(ax_b, x0, st, dur, i, alpha=0.25 if finished else 0.95,
+                 edgecolor=edge, lw=lw)
+
+    # моменти надходжень (без підписів)
+    for tau, _cnt in meta['arrivals']:
+        ax_b.axhline(tau, color='darkorange', ls='--', lw=1.3)
+
+    ax_b.axhline(final_end, color='red', lw=1.4)
+    ax_b.text(total_w + 0.18, final_end, 'Cmax', color='red',
+              fontsize=9, va='center')
+    ax_b.axhline(tcur, color='#08519c', lw=2)
+    ax_b.text(total_w + 0.18, tcur, f't = {tcur:g}',
+              color='#08519c', fontsize=9, va='center')
+    ax_b.set_xlim(q0 - 0.25, total_w + 0.95)
+    ax_b.set_ylim(xmax * 1.12, -xmax * 0.09)
+    ax_b.set_xticks([])
+    ax_b.set_ylabel('модельний час, с')
+    handles = [plt.Rectangle((0, 0), 1, 1, facecolor=c) for _, _, c in TASK_TYPES]
+    handles.append(plt.Rectangle((0, 0), 1, 1, facecolor='white',
+                                 edgecolor='red', lw=2))
+    labels = [name for name, _, _ in TASK_TYPES] + ['переміщено при переплануванні']
+    ax_b.legend(handles=handles, labels=labels, loc='lower right',
+                fontsize=8, framealpha=0.9)
+    ax_b.set_title('Оркестратор: черга надходжень, виконання, перепланування\n'
+                   'пунктир – момент надходження; номер у фішці – id завдання',
+                   fontsize=10)
+
+    # ================= панель-раціонале =================
+    if panel['kind'] == 'rationale':
+        labels = [f'VM{j + 1}' for j, _, _ in panel['bars']]
+        heights = [v for _, v, _ in panel['bars']]
+        colors = ['green' if ch else '#9ecae1' for _, _, ch in panel['bars']]
+        ax_p.bar(labels, heights, color=colors, edgecolor='0.3', lw=0.6)
+        ax_p.axhline(panel['cmax_new'], color='red', lw=1.2,
+                     label='планове завершення (Cmax)')
+        c_old = panel['cmax_old']
+        if c_old is not None:
+            ax_p.axhline(c_old, color='0.5', ls='--', lw=1.1,
+                          label='Cmax до перепланування')
+        ax_p.set_ylabel('час завершення завдання, с')
+        star, chosen = panel['task'], next(j for j, _, ch in panel['bars'] if ch)
+        head = (f'чому завдання #{star} опинилося на VM{chosen + 1}:\n'
+                'час завершення в кінці черги кожної VM\n'
+                f'(green – обраний планом)')
+        if c_old is not None:
+            head += f'\nперепланування: Cmax {c_old:g} \u2192 {panel["cmax_new"]:g}'
+        else:
+            head += f'\nпочатковий план: Cmax = {panel["cmax_new"]:g}'
+        ax_p.set_title(head, fontsize=9)
+        ax_p.legend(fontsize=7, loc='lower right')
+        ax_p.set_ylim(0, max(heights) * 1.25)
+    else:
+        ax_p.axis('off')
+        ax_p.text(0.5, 0.5, 'завдання надходять у черзі\nліворуч; планувальник '
+                  'розподілить їх\nна наступному кадрі',
+                  ha='center', va='center', fontsize=11,
+                  transform=ax_p.transAxes)
+
+    fig.suptitle(f'Динамічний сценарій   t = {tcur:g} с', fontsize=12, y=0.96)
+    fig.text(0.05, 0.005,
              'пробіл: пуск/пауза · \u2192/\u2190: крок · \u2191/\u2193: швидкість · Home: початок',
              fontsize=8, color='0.35')

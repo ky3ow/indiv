@@ -12,11 +12,14 @@
 """
 
 
-def lpt_assignment(p, s, t):
-    """Жадібне правило LPT: найдовше завдання – на машину з найранішим завершенням."""
+def lpt_assignment(p, s, t, base_loads=None):
+    """Жадібне правило LPT: найдовше завдання – на машину з найранішим завершенням.
+
+    base_loads – початкова зайнятість машин (час, який вони вже мають виконати).
+    """
     n, m = len(p), len(s)
     x = [0] * n
-    loads = [0.0] * m
+    loads = list(base_loads) if base_loads is not None else [0.0] * m
     for i in sorted(range(n), key=lambda i: -p[i]):
         j = min(range(m), key=lambda j: loads[j] + t[i][j])
         x[i] = j
@@ -48,17 +51,19 @@ def _swap_cmax(loads, t, i, k, a, b):
     return c
 
 
-def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100):
+def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
+                base_loads=None):
     """Виконує пошук; повертає результат із повним логом ітерацій.
 
     Зупинка: ліміт max_iter ітерацій або відсутність покращення рекорду
     протягом patience ітерацій поспіль.
+    base_loads – початкова зайнятість машин (для перепланування беклогу).
     """
     n, m = len(p), len(s)
     if tenure is None:
         tenure = max(1, (n + m) // 2)
 
-    x, loads = lpt_assignment(p, s, t)
+    x, loads = lpt_assignment(p, s, t, base_loads)
     cur = best = max(loads)
     best_x, best_loads = list(x), list(loads)
     tabu = {}
