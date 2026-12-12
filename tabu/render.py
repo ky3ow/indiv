@@ -9,7 +9,6 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
 from .data import TASK_TYPES
-from .dynamic import QUEUE_CHIP_H
 
 COL_W = 1.0      # ширина колонки VM
 COL_GAP = 0.4    # зазор між колонками
@@ -437,11 +436,11 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
 def draw_scenario_frame(fig, frame, meta, types, t):
     """Кадр динамічного сценарію.
 
-    Зліва – черга надходжень: нові завдання з'являються там на кадрі
-    надходження; на кадрі плану вони «перелітають» у VM (стрілки).
-    Права панель – раціонале останнього перепланування: для найбільшого
-    нового завдання – час завершення при розміщенні в кінець черги
-    кожної VM (обраний варіант – зелений).
+    Зверху – горизонтальна черга надходжень (стиль як у зумі LPT):
+    нові завдання з'являються там на кадрі надходження; перша хвиля
+    розставляється по одному завданню, дальні – усім батчем одним кадром
+    (раціонале призначень – у зумі, клавіша Z).
+    Нижче – колонки-VM: виконання розкладу в модельному часі.
     """
     fig.clear()
     s = meta['s']
@@ -449,9 +448,9 @@ def draw_scenario_frame(fig, frame, meta, types, t):
     tcur = frame['t']
     committed = frame['committed']
     moved = frame['moved']
-    queued = frame['queued']     # [(task, y)]
-    arrows = frame['arrows']     # {task: y}
-    panel = frame['panel']
+    fresh = frame['fresh']      # нові завдання цього призначення
+    queued = frame['queued']     # id завдань у порядку спадання p
+    note = frame['note']
     p = meta['p']
     if frame['cmax'] is not None:
         final_end = frame['cmax']
@@ -461,50 +460,35 @@ def draw_scenario_frame(fig, frame, meta, types, t):
         final_end = 1.0
     xmax = max(final_end * 1.06, 1.0)
 
-    ax_b = fig.add_axes([0.05, 0.06, 0.53, 0.80])
-    ax_p = fig.add_axes([0.62, 0.10, 0.35, 0.68])
+    ax_q = fig.add_axes([0.56, 0.53, 0.40, 0.33])
+    ax_b = fig.add_axes([0.03, 0.06, 0.48, 0.80])
 
-    # ================= черга надходжень + колонки-VM =================
+    # ================= черга надходжень =================
+    if queued:
+        total = sum(p[i] for i in queued)
+        cx = 0.0
+        for i in queued:
+            w = p[i]
+            ax_q.add_patch(Rectangle((cx, 0.12), w, 0.76,
+                                     facecolor=TYPE_COLOR[types[i]],
+                                     edgecolor='0.35', lw=0.6, alpha=0.95))
+            if w >= total * 0.06:
+                ax_q.text(cx + w / 2, 0.5, f'#{i}\np={p[i]:g}',
+                          ha='center', va='center', fontsize=6,
+                          color='white', fontweight='bold')
+            cx += w
+        ax_q.set_xlim(-total * 0.02, total * 1.02)
+    else:
+        ax_q.text(0.5, 0.5, 'черга порожня', ha='center', va='center',
+                  fontsize=11, transform=ax_q.transAxes)
+        ax_q.set_xlim(0, 1)
+    ax_q.set_ylim(0, 1)
+    ax_q.set_xticks([])
+    ax_q.set_yticks([])
+    ax_q.set_title('черга надходжень (за спаданням p)', fontsize=10)
+
+    # ================= колонки-VM =================
     total_w = m * (COL_W + COL_GAP) - COL_GAP
-    q0 = -(COL_W + COL_GAP)
-
-    def chip(axis, x0, y, dur, i, height=None, **kw):
-        edge = kw.pop('edgecolor', '0.35')
-        lw = kw.pop('lw', 0.6)
-        dim = kw.get('alpha', 1) < 0.5
-        h = dur if height is None else height
-        axis.add_patch(Rectangle((x0 + 0.07, y), COL_W - 0.14, h,
-                                  facecolor=TYPE_COLOR[types[i]],
-                                  edgecolor=edge, lw=lw, **kw))
-        if height is None:
-            chip_label(axis, x0 + COL_W / 2, y, dur, i,
-                       right_x=x0 + COL_W + 0.06, dim=dim)
-        else:
-            axis.text(x0 + COL_W / 2, y + h / 2, str(i), ha='center',
-                      va='center', fontsize=6, color='white',
-                      fontweight='bold')
-
-    # черга
-    ax_b.add_patch(Rectangle((q0, 0), COL_W, meta['queue_h'], fill=False,
-                             lw=1.8, edgecolor='0.25'))
-    ax_b.text(q0 + COL_W / 2, -xmax * 0.02, 'черга', ha='center',
-              va='top', fontsize=9, color='0.25')
-    for i, y in queued:
-        chip(ax_b, q0, y, 0, i, height=QUEUE_CHIP_H, alpha=0.95)
-
-    # привиди фішок у черзі (звідки полетіли) + стрілки
-    for i, qy in arrows.items():
-        ax_b.add_patch(Rectangle((q0 + 0.07, qy), COL_W - 0.14, QUEUE_CHIP_H,
-                                 facecolor=TYPE_COLOR[types[i]], alpha=0.15,
-                                 edgecolor='none'))
-        j, st, en = committed[i]
-        tx = j * (COL_W + COL_GAP) + COL_W / 2
-        ax_b.annotate('', xy=(tx, (st + en) / 2),
-                      xytext=(q0 + COL_W, qy + QUEUE_CHIP_H / 2),
-                      arrowprops=dict(arrowstyle='->', color='0.2', lw=1.2))
-
-    # колонки VM
-    done = running = queued_n = 0
     for j in range(m):
         x0 = j * (COL_W + COL_GAP)
         ax_b.add_patch(Rectangle((x0, 0), COL_W, xmax, fill=False,
@@ -517,19 +501,20 @@ def draw_scenario_frame(fig, frame, meta, types, t):
             dur = en - st
             finished = tcur >= en
             active = (not finished) and tcur >= st
-            if finished:
-                done += 1
-            elif active:
-                running += 1
-            else:
-                queued_n += 1
             edge, lw = '0.35', 0.6
             if i in moved:
                 edge, lw = 'red', 2.2
+            elif i in fresh:
+                edge, lw = '#c51b8f', 2.6
             elif active:
                 edge, lw = 'black', 1.8
-            chip(ax_b, x0, st, dur, i, alpha=0.35 if finished else 0.95,
-                 edgecolor=edge, lw=lw)
+            ax_b.add_patch(Rectangle((x0 + 0.07, st), COL_W - 0.14, dur,
+                                     facecolor=TYPE_COLOR[types[i]],
+                                     edgecolor=edge, lw=lw,
+                                     alpha=0.35 if finished else 0.95))
+            if dur >= 1:
+                chip_label(ax_b, x0 + COL_W / 2, st, dur, i,
+                           right_x=x0 + COL_W + 0.06, dim=finished)
 
     # моменти надходжень (без підписів)
     for tau, _cnt in meta['arrivals']:
@@ -541,53 +526,33 @@ def draw_scenario_frame(fig, frame, meta, types, t):
     ax_b.axhline(tcur, color='#08519c', lw=2)
     ax_b.text(total_w + 0.18, tcur, f't = {tcur:g}',
               color='#08519c', fontsize=9, va='center')
-    ax_b.set_xlim(q0 - 0.25, total_w + 0.95)
+    ax_b.set_xlim(-0.25, total_w + 0.95)
     ax_b.set_ylim(xmax * 1.12, -xmax * 0.09)
     ax_b.set_xticks([])
     ax_b.set_ylabel('модельний час, с')
     handles = [plt.Rectangle((0, 0), 1, 1, facecolor=c) for _, _, c in TASK_TYPES]
     handles.append(plt.Rectangle((0, 0), 1, 1, facecolor='white',
                                  edgecolor='red', lw=2))
-    labels = [name for name, _, _ in TASK_TYPES] + ['переміщено при переплануванні']
+    handles.append(plt.Rectangle((0, 0), 1, 1, facecolor='white',
+                                 edgecolor='#c51b8f', lw=2.4))
+    handles.append(plt.Rectangle((0, 0), 1, 1, facecolor='white',
+                                 edgecolor='black', lw=1.8))
+    labels = ([name for name, _, _ in TASK_TYPES]
+              + ['переміщене при переплануванні', 'нове призначення',
+                 'виконується зараз'])
     ax_b.legend(handles=handles, labels=labels, loc='lower right',
                 fontsize=8, framealpha=0.9)
-    ax_b.set_title('Оркестратор: черга надходжень, виконання, перепланування\n'
-                   'пунктир – момент надходження; номер у фішці – id завдання',
+    ax_b.set_title('Оркестратор: надходження у черзі, виконання, '
+                   'перепланування\nпунктир – момент надходження; '
+                   'номер у фішці – id завдання',
                    fontsize=10)
 
-    # ================= панель-раціонале =================
-    if panel['kind'] == 'rationale':
-        labels = [f'VM{j + 1}' for j, _, _ in panel['bars']]
-        heights = [v for _, v, _ in panel['bars']]
-        colors = ['green' if ch else '#9ecae1' for _, _, ch in panel['bars']]
-        ax_p.bar(labels, heights, color=colors, edgecolor='0.3', lw=0.6)
-        ax_p.axhline(panel['cmax_new'], color='red', lw=1.2,
-                     label='планове завершення (Cmax)')
-        c_old = panel['cmax_old']
-        if c_old is not None:
-            ax_p.axhline(c_old, color='0.5', ls='--', lw=1.1,
-                          label='Cmax до перепланування')
-        ax_p.set_ylabel('час завершення завдання, с')
-        star, chosen = panel['task'], next(j for j, _, ch in panel['bars'] if ch)
-        head = (f'чому завдання #{star} опинилося на VM{chosen + 1}:\n'
-                'час завершення в кінці черги кожної VM\n'
-                f'(green – обраний планом)')
-        if c_old is not None:
-            head += f'\nперепланування: Cmax {c_old:g} \u2192 {panel["cmax_new"]:g}'
-        else:
-            head += f'\nпочатковий план: Cmax = {panel["cmax_new"]:g}'
-        ax_p.set_title(head, fontsize=9)
-        ax_p.legend(fontsize=7, loc='lower right')
-        ax_p.set_ylim(0, max(heights) * 1.25)
-    else:
-        ax_p.axis('off')
-        ax_p.text(0.5, 0.5, 'завдання надходять у черзі\nліворуч; планувальник '
-                  'розподілить їх\nна наступному кадрі',
-                  ha='center', va='center', fontsize=11,
-                  transform=ax_p.transAxes)
-
-    fig.suptitle(f'Динамічний сценарій   t = {tcur:g} с', fontsize=12, y=0.96)
+    # ================= заголовок кадру =================
+    head = f'Динамічний сценарій   t = {tcur:g} с'
+    if note:
+        head += '\n' + note
+    fig.suptitle(head, fontsize=11, y=0.99)
     fig.text(0.05, 0.005,
-             'пробіл: пуск/пауза · \u2192/\u2190: крок · \u2191/\u2193: швидкість · Home: початок · '
-             'Z: ітерації tabu search цього перепланування',
+             'пробіл: пуск/пауза · \u2192/\u2190: крок · \u2191/\u2193: швидкість · '
+             'Home: початок · Z: зум (LPT + ітерації tabu) цього перепланування',
              fontsize=8, color='0.35')
