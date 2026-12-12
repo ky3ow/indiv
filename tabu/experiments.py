@@ -14,7 +14,7 @@ import tomllib
 from .data import DEFAULT_SEED, make_scenario, times_matrix
 from .dynamic import run_scenario
 
-DATA_KEYS = ('backlog', 'arrivals', 'wave', 'vm_speeds')
+DATA_KEYS = ('backlog', 'arrivals', 'wave', 'vm_speeds', 'seed')
 TS_KEYS = ('tenure', 'use_swap', 'patience', 'max_iter', 'aspiration',
            'cand_k')
 NON_PARAMS = ('include', 'comment')
@@ -89,15 +89,19 @@ def _wave_report(run):
 
 
 def run_configs(names_arg, seed=None, config_path='config.toml'):
-    """Проганяє обрані конфігурації та друкує текстовий звіт."""
-    if seed is None:
-        seed = DEFAULT_SEED
+    """Проганяє обрані конфігурації та друкує текстовий звіт.
+
+    seed – сід з CLI (None, якщо не вказано). Пріоритет: явний --seed
+    з CLI > seed у конфігурації > DEFAULT_SEED з data.py.
+    """
     configs = load_configs(config_path, names_arg)
 
     compare = []   # (назва, VM, завдань, фінал, покращення, серединний рекорд)
     for name, params in configs.items():
-        scenario = {k: params[k] for k in DATA_KEYS if k in params} or None
-        p, s, types, groups = make_scenario(seed=seed, **(scenario or {}))
+        scenario = {k: params[k] for k in DATA_KEYS if k in params}
+        cfg_seed = scenario.pop('seed', None)
+        eff_seed = seed if seed is not None else (cfg_seed or DEFAULT_SEED)
+        p, s, types, groups = make_scenario(seed=eff_seed, **scenario)
         t = times_matrix(p, s)
         n_backlog = len(groups[0][1])
 
@@ -118,7 +122,8 @@ def run_configs(names_arg, seed=None, config_path='config.toml'):
         print(f'    дані: беклог {n_backlog}, хвилі +'
               + '/+'.join(str(len(ids)) for _, ids in groups[1:])
               + f' о t={", ".join(str(g[0]) for g in groups[1:])}; '
-              f'{len(s)} VM (s={",".join(f"{x:g}" for x in s)}); {tsp}')
+              f'{len(s)} VM (s={",".join(f"{x:g}" for x in s)}); '
+              f'сид {eff_seed}; {tsp}')
 
         tot_lpt = tot_gain = 0.0
         depths = []

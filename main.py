@@ -4,6 +4,8 @@
 Приклади:
     .venv/bin/python main.py                     # підсумок у консоль
     .venv/bin/python main.py --gui               # покроковий GUI (сценарій)
+    .venv/bin/python main.py --gui --config escape_pattern
+                                                 # GUI з конфігурацією config.toml
     .venv/bin/python main.py --frames figs       # стоп-кадри для звіту
     .venv/bin/python main.py --configs all       # експерименти з config.toml
 """
@@ -25,6 +27,9 @@ def main():
     ap.add_argument('--no-swap', action='store_true', help='вимкнути обміни (тільки move)')
     ap.add_argument('--gui', action='store_true',
                     help='покроковий GUI: динамічний сценарій у нативному вікні')
+    ap.add_argument('--config', metavar='НАЗВА',
+                    help='конфігурація з config.toml для GUI: дані (беклог, '
+                         'хвилі, VM, сід) і параметри tabu search')
     ap.add_argument('--frames', metavar='DIR', help='каталог для стоп-кадрів (без GUI)')
     ap.add_argument('--configs', metavar='СПИСОК',
                     help='конфігурації з config.toml: "all" або назви через кому')
@@ -34,12 +39,13 @@ def main():
         lower_bound, times_matrix
     from tabu.solver import tabu_search
 
-    seed = args.seed if args.seed is not None else DEFAULT_SEED
-
     if args.configs:
         from tabu.experiments import run_configs
-        run_configs(args.configs, seed=seed)
+        # args.seed=None означає "не задано": тоді діє seed конфігурації
+        run_configs(args.configs, seed=args.seed)
         return
+
+    seed = args.seed if args.seed is not None else DEFAULT_SEED
 
     p, s, types = make_problem((args.n_long, args.n_med, args.n_short),
                                args.m, seed)
@@ -94,14 +100,39 @@ def main():
     if args.gui:
         from tabu.dynamic import run_scenario
         from tabu.step import run_scenario_mode
-        sp, ss, stypes, groups = make_scenario(seed=seed)
+        if args.config:
+            from tabu.experiments import load_configs
+            cfg = load_configs('config.toml', args.config)
+            params = next(iter(cfg.values()))
+            scenario = {k: params[k] for k in
+                        ('backlog', 'arrivals', 'wave', 'vm_speeds')
+                        if k in params}
+            gui_seed = (args.seed if args.seed is not None
+                        else params.get('seed', DEFAULT_SEED))
+            gui_tenure = params.get('tenure')
+            gui_swap = params.get('use_swap', True)
+            gui_patience = params.get('patience', 25)
+            gui_iters = params.get('max_iter', 200)
+            gui_asp = params.get('aspiration', True)
+            gui_cand_k = params.get('cand_k')
+            cfg_name = args.config.removeprefix('configs.')
+        else:
+            scenario = {}
+            gui_seed = seed
+            gui_tenure, gui_swap = args.tenure, not args.no_swap
+            gui_patience, gui_iters = args.patience, args.iters
+            gui_asp, gui_cand_k = True, None
+            cfg_name = None
+        sp, ss, stypes, groups = make_scenario(seed=gui_seed, **scenario)
         st = times_matrix(sp, ss)
-        frames, meta, summary = run_scenario(sp, ss, st, stypes, groups,
-                                             tenure=args.tenure,
-                                             max_iter=args.iters,
-                                             patience=args.patience)
+        frames, meta, summary = run_scenario(
+            sp, ss, st, stypes, groups,
+            tenure=gui_tenure, max_iter=gui_iters, patience=gui_patience,
+            use_swap=gui_swap, aspiration=gui_asp, cand_k=gui_cand_k)
         print(f'сценарій: {len(sp)} завдань у {len(groups)} хвилях, '
-              f'{len(frames)} кадрів, завершення t = {meta["final_end"]:g} с')
+              f'{len(frames)} кадрів, завершення t = {meta["final_end"]:g} с'
+              + (f'  (конфігурація configs.{cfg_name}, сід {gui_seed})'
+                 if cfg_name else f'  (сід {gui_seed})'))
         for line in summary:
             print('  ' + line)
         run_scenario_mode(frames, meta, stypes, st)
