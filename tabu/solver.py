@@ -73,16 +73,26 @@ def _swap_cmax(loads, t, i, k, a, b):
 
 
 def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
-                base_loads=None):
+                base_loads=None, aspiration=True, cand_k=None):
     """Виконує пошук; повертає результат із повним логом ітерацій.
 
     Зупинка: ліміт max_iter ітерацій або відсутність покращення рекорду
     протягом patience ітерацій поспіль.
     base_loads – початкова зайнятість машин (для перепланування беклогу).
+    aspiration – критерій доступу: заборонений хід допускається, якщо він
+    покращує рекорд (False – заборонені ходи не виконуються ніколи).
+    cand_k – розмір околиці: за ітерацію ходи розглядаються лише для
+    K найбільших завдань (None – повна околиця, усі завдання).
     """
     n, m = len(p), len(s)
     if tenure is None:
         tenure = max(1, (n + m) // 2)
+
+    # обмежена околиця: кандидати на переміщення/обмін – K найбільших завдань
+    if cand_k is None or cand_k >= n:
+        cand_tasks = list(range(n))
+    else:
+        cand_tasks = sorted(range(n), key=lambda i: -p[i])[:cand_k]
 
     steps = lpt_steps(p, s, t, base_loads)
     if steps:
@@ -111,7 +121,7 @@ def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
         forbidden_cnt = 0
 
         # --- кандидати move ---
-        for i in range(n):
+        for i in cand_tasks:
             a = x[i]
             for b in range(m):
                 if b == a:
@@ -121,26 +131,28 @@ def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
                 forbidden = left > 0
                 if forbidden:
                     forbidden_cnt += 1
-                    if c >= best:
+                    if not aspiration or c >= best:
                         continue
                 if chosen is None or c < chosen[0]:
                     chosen = (c, 'move', (i, a, b), forbidden)
 
         # --- кандидати swap ---
         if use_swap:
-            for i in range(n):
+            for ai in range(len(cand_tasks)):
+                i = cand_tasks[ai]
                 a = x[i]
-                for k in range(i + 1, n):
+                for k in cand_tasks[ai + 1:]:
                     b = x[k]
                     if a == b:
                         continue
                     c = _swap_cmax(loads, t, i, k, a, b)
-                    key = ('swap', i, k)
+                    # заборона ведеться на невпорядковану пару завдань
+                    key = ('swap', i, k) if i < k else ('swap', k, i)
                     left = forbidden_left(key, it)
                     forbidden = left > 0
                     if forbidden:
                         forbidden_cnt += 1
-                        if c >= best:
+                        if not aspiration or c >= best:
                             continue
                     if chosen is None or c < chosen[0]:
                         chosen = (c, 'swap', (i, k, a, b), forbidden)
@@ -194,7 +206,8 @@ def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
                 if k2 == i or pre_x[k2] == a:
                     continue
                 b2 = pre_x[k2]
-                left = forbidden_left(('swap', i, k2), it)
+                key = ('swap', i, k2) if i < k2 else ('swap', k2, i)
+                left = forbidden_left(key, it)
                 raw.append({
                     'label': f'#{k2}', 'ref': k2,
                     'cmax': _swap_cmax(pre_loads, t, i, k2, a, b2),

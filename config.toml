@@ -1,9 +1,6 @@
-# Конфігурації для дослідження впливу параметрів tabu search і складу даних
-# на динамічний сценарій (стартовий беклог + хвилі надходжень).
-#
 # Запуск:
 #   .venv/bin/python main.py --configs all
-#   .venv/bin/python main.py --configs configs.base,configs.lots_deep
+#   .venv/bin/python main.py --configs configs.base,configs.lots_tasks
 #
 # Структура: [presets.<назва>] – пресети з довільними параметрами;
 # [configs.<назва>] – конфігурації. Параметри конфігурації визначаються так:
@@ -19,30 +16,42 @@
 # Параметри tabu search:
 #   tenure     – термін дії заборони, ітерацій (відсутній – (n+m)/2)
 #   use_swap   – обмін двох завдань між машинами в околиці ходів
+#   cand_k     – розмір околиці: ходи розглядаються лише для K найбільших
+#                завдань (відсутній – повна околиця)
+#   aspiration – критерій доступу: заборонений хід допускається, якщо він
+#                покращує рекорд (false – заборонені ходи не виконуються)
 #   patience   – зупинка після N ітерацій без покращення рекорду
 #   max_iter   – максимальна кількість ітерацій пошуку
 
 # ============================ пресети ============================
 
-[presets.default_vms]
-vm_speeds = [0.5, 0.5, 1.0, 1.0, 1.0, 2.0]
-
-[presets.small_park]
+[presets.vms_small]
 comment = "компактний парк: 4 VM"
 vm_speeds = [0.5, 1.0, 1.0, 2.0]
 
-[presets.wide_park]
+[presets.vms_wide]
 comment = "розширений парк: 8 VM"
 vm_speeds = [0.5, 0.5, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0]
 
-[presets.lots_tasks]
-comment = "важливіший сценарій: більший беклог і хвилі"
+[presets.tasks_lots]
+comment = "важиміший сценарій: більший беклог і хвилі (54 завдання)"
 backlog = [6, 12, 12]
 arrivals = [12, 24, 36]
 wave = [[2, 3, 3], [3, 3, 2], [2, 3, 3]]
 
-[presets.deep_search]
-comment = "глибокий пошук: довга терплячість і високий ліміт ітерацій"
+[presets.moves_only]
+comment = "околиця лише з перенесень (без обмінів)"
+use_swap = false
+
+[presets.search_patient]
+comment = "терплячий пошук: patience 60 і ліміт 400 ітерацій"
+patience = 60
+max_iter = 400
+
+[presets.memory_long_no_swap]
+comment = "довга пам'ять заборон (tenure 30) без обмінів + терплячий пошук"
+tenure = 30
+use_swap = false
 patience = 60
 max_iter = 400
 
@@ -59,37 +68,52 @@ patience = 25
 max_iter = 200
 
 [configs.tenure_3]
-comment = "коротка пам'ять заборон – ризик циклів"
+comment = "коротка пам'ять заборон: пошук циклиться, покращень немає"
 tenure = 3
 
 [configs.tenure_30]
-comment = "довга пам'ять заборон – ризик пропустити хороші ходи"
+comment = "довга пам'ять заборон: блокує хороші ходи, втрачено покращення старту"
 tenure = 30
 
 [configs.no_swap]
-comment = "околиця лише з перенесень (move)"
-use_swap = false
+comment = "бідна околиця + базова терплячість: покращень немає"
+include = ["moves_only"]
+
+[configs.no_swap_patient]
+comment = "та сама околиця з терплячим пошуком: рекорд знайдено на 60-й ітерації"
+include = ["moves_only", "search_patient"]
 
 [configs.patience_10]
-comment = "рання зупинка"
+comment = "рання зупинка: зупиняється раніше, ніж пошук доходить до рекорду"
 patience = 10
 
-[configs.deep]
-include = ["deep_search"]
+[configs.cand_k_4]
+comment = "мала околиця (лише 4 найбільші завдання): покращень немає"
+cand_k = 4
+
+[configs.aspir_on]
+comment = "покращення знайдено забороненим ходом – спрацював критерій доступу"
+include = ["memory_long_no_swap"]
+
+[configs.aspir_off]
+comment = "той самий пошук без критерію доступу: покращення не знайдено"
+include = ["memory_long_no_swap"]
+aspiration = false
 
 [configs.small_park]
-include = ["small_park"]
+include = ["vms_small"]
 
 [configs.wide_park]
-include = ["wide_park"]
+include = ["vms_wide"]
 
 [configs.lots_tasks]
-include = ["lots_tasks"]
+include = ["tasks_lots"]
 
-[configs.lots_deep]
-include = ["lots_tasks", "deep_search"]
+[configs.lots_cand_k_15]
+comment = "обмежена околиця на важких даних: втрачено покращення перепланування t=12"
+include = ["tasks_lots"]
+cand_k = 15
 
-[configs.tenure_3_no_swap]
-comment = "найбідніша околиця з найкоротшою пам'яттю"
-tenure = 3
-use_swap = false
+[configs.lots_no_swap]
+comment = "без обмінів на важких даних: втрачено покращення перепланування t=24"
+include = ["tasks_lots", "moves_only"]
