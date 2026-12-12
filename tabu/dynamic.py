@@ -60,10 +60,12 @@ def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200, patience=25)
 
         # стан на момент tau: що виконується, що ще не почалось
         busy = [0.0] * m
+        base_tasks = [None] * m   # j -> (глобальний id завдання, його тип)
         pending = []
         for i, (j, st, en) in list(committed.items()):
             if st <= tau < en:
                 busy[j] = max(busy[j], en - tau)
+                base_tasks[j] = (i, types[i])
             elif st >= tau:
                 pending.append(i)
         old_machine = {i: committed[i][0] for i in pending}
@@ -79,7 +81,8 @@ def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200, patience=25)
         runs.append({
             'history': res['history'], 'p': sub_p, 't': sub_t,
             'types': [types[i] for i in tasks], 'ids': list(tasks),
-            'tau': tau, 'base': list(busy), 'lpt': res['lpt_steps'],
+            'tau': tau, 'base': list(busy), 'base_tasks': base_tasks,
+            'lpt': res['lpt_steps'],
             'lb': max(sum(sub_p) / sum(s), max(sub_p) / max(s), max(busy)),
         })
         cur_run = len(runs) - 1

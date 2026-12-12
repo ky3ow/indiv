@@ -50,11 +50,14 @@ def run_scenario_mode(frames, meta, types, t):
                 draw_lpt_frame(fig, step, run['p'], meta['s'], run['t'],
                                run['lb'], run['types'], xmax=xmax,
                                ids=run['ids'], k=k, n=len(run['lpt']),
-                               base=run['base'], hint=hint)
+                               base=run['base'],
+                               base_tasks=run.get('base_tasks'), hint=hint)
             else:
                 draw_frame(fig, run['history'], state['zpos'] - nlpt,
                            run['p'], meta['s'], run['t'], run['lb'],
-                           run['types'], xmax=xmax, ids=run['ids'], hint=hint)
+                           run['types'], xmax=xmax, ids=run['ids'],
+                           base=run['base'],
+                           base_tasks=run.get('base_tasks'), hint=hint)
         else:
             draw_scenario_frame(fig, frames[state['idx']], meta, types, t)
         fig.canvas.draw_idle()

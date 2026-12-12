@@ -34,17 +34,22 @@ def chip_label(axis, xc, y, dur, label, right_x=None, dim=False):
                   fontsize=5, color='0.55' if dim else '0.15')
 
 
-def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None, ids=None, hint=None):
+def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None, ids=None, hint=None,
+               base=None, base_tasks=None):
     """Малює кадр ітерації idx у fig (фігура очищається).
 
     ids – відображення локальних індексів підзадачі на глобальні id завдань
-    (для зуму в перепланування із сценарію); hint – свій рядок підказки внизу.
+    (для зуму в перепланування із сценарію); hint – свій рядок підказки внизу;
+    base/base_tasks – зайнятість машин і виконувані завдання (для зуму
+    перепланування: як LPT-кадри, щоб було видно, що не переривається).
     """
     fig.clear()
     entry = log[idx]
     m = len(s)
     if xmax is None:
         xmax = max(e['cmax'] for e in log) * 1.02
+    if base is None:
+        base = [0.0] * m
     disp = ids.__getitem__ if ids is not None else (lambda i: i)
 
     ax_b = fig.add_axes([0.03, 0.06, 0.48, 0.80])
@@ -70,6 +75,18 @@ def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None, ids=None, hint=None
         ax_b.text(x0 + COL_W / 2, -xmax * 0.025, f'VM{j + 1}\ns={s[j]:g}',
                   ha='center', va='top', fontsize=9)
         start = 0.0
+        if base[j] > 0:
+            ax_b.add_patch(Rectangle((x0 + 0.07, 0), COL_W - 0.14, base[j],
+                                     facecolor=TYPE_COLOR[base_tasks[j][1]]
+                                     if base_tasks and base_tasks[j] else '0.8',
+                                     edgecolor='0.5', hatch='//', lw=0.5,
+                                     alpha=0.45))
+            gid = base_tasks[j][0] if base_tasks and base_tasks[j] else None
+            if gid is not None and base[j] >= 2:
+                ax_b.text(x0 + COL_W / 2, base[j] / 2, f'#{gid}',
+                          ha='center', va='center', fontsize=6.5,
+                          color='0.15', fontweight='bold')
+            start = base[j]
         for i in range(len(x)):
             if x[i] != j:
                 continue
@@ -267,12 +284,13 @@ def draw_execution_frame(fig, x, loads, p, s, t, lb, types, tcur, cmax):
 
 
 def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
-                   hint=None):
+                   base_tasks=None, hint=None):
     """Кадр покрокової побудови стартового розкладу за правилом LPT.
 
     step None – порожній старт (машина вільна або зайнята поточним завданням,
     base[j]); інакше – словник кроку з lpt_steps (стан після призначення).
     Панель раціонале: на якій VM завдання завершиться найраніше.
+    Черга праворуч від VM – звідки LPT бере завдання (за спаданням p).
     """
     fig.clear()
     m = len(s)
@@ -285,7 +303,8 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
         x = step['x']
         loads = step['loads']
 
-    ax_b = fig.add_axes([0.03, 0.06, 0.48, 0.80])
+    ax_b = fig.add_axes([0.03, 0.06, 0.40, 0.80])
+    ax_q = fig.add_axes([0.45, 0.06, 0.075, 0.80])
     ax_k = fig.add_axes([0.56, 0.10, 0.40, 0.66])
 
     # ================= панель 1: колонки-VM =================
@@ -299,8 +318,15 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
         start = 0.0
         if base[j] > 0:
             ax_b.add_patch(Rectangle((x0 + 0.07, 0), COL_W - 0.14, base[j],
-                                     facecolor='0.8', edgecolor='0.5',
-                                     hatch='//', lw=0.5))
+                                     facecolor=TYPE_COLOR[base_tasks[j][1]]
+                                     if base_tasks and base_tasks[j] else '0.8',
+                                     edgecolor='0.5', hatch='//', lw=0.5,
+                                     alpha=0.45))
+            gid = base_tasks[j][0] if base_tasks and base_tasks[j] else None
+            if gid is not None and base[j] >= 2:
+                ax_b.text(x0 + COL_W / 2, base[j] / 2, f'#{gid}',
+                          ha='center', va='center', fontsize=6.5,
+                          color='0.15', fontweight='bold')
             start = base[j]
         for i in range(n_tasks):
             if x[i] != j:
@@ -329,20 +355,39 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
     ax_b.set_xticks([])
     ax_b.set_ylabel('час виконання')
     handles = [plt.Rectangle((0, 0), 1, 1, facecolor=c) for _, _, c in TASK_TYPES]
-    handles.append(plt.Rectangle((0, 0), 1, 1, facecolor='0.8',
-                                 edgecolor='0.5', hatch='//'))
-    labels = [name for name, _, _ in TASK_TYPES] + ['виконується зараз']
+    handles.append(plt.Rectangle((0, 0), 1, 1, facecolor='white',
+                                 edgecolor='red', lw=2))
+    labels = [name for name, _, _ in TASK_TYPES] + ['призначене зараз']
     ax_b.legend(handles=handles, labels=labels,
                 loc='lower right', fontsize=8, framealpha=0.9)
     ax_b.set_title(f'Побудова стартового розкладу за LPT (крок {k}/{n})\n'
                    'завдання беруться за спаданням тривалості',
                    fontsize=10)
 
-    # ================= панель 2: раціонале призначення =================
+    # ================= панель 2: черга завдань =================
+    remaining = [i for i in sorted(range(n_tasks), key=lambda i: -p[i])
+                 if x[i] is None]
+    for qi, i in enumerate(remaining):
+        y0 = qi * QUEUE_CHIP_H
+        nxt = qi == 0
+        ax_q.add_patch(Rectangle((0.08, y0 + 0.2), 0.84, QUEUE_CHIP_H - 0.4,
+                                 facecolor=TYPE_COLOR[types[i]],
+                                 edgecolor='red' if nxt else '0.35',
+                                 lw=2.0 if nxt else 0.6, alpha=0.95))
+        ax_q.text(0.5, y0 + QUEUE_CHIP_H / 2,
+                  f'#{disp(i)}\np={p[i]:g}', ha='center', va='center',
+                  fontsize=6, color='white', fontweight='bold')
+    ax_q.set_xlim(0, 1)
+    ax_q.set_ylim(len(remaining) * QUEUE_CHIP_H + 0.5, -0.5)
+    ax_q.set_xticks([])
+    ax_q.set_yticks([])
+    ax_q.set_title('черга\n(за спаданням p)', fontsize=9)
+
+    # ================= панель 3: раціонале призначення =================
     if step is None:
         ax_k.text(0.5, 0.5,
                   'Старт: VM виконують поточні завдання (штрихування)\n'
-                  'стартовий розклад будується жадібно, далі – ітерації tabu',
+                  'з черги береться найдовше завдання',
                   ha='center', va='center', fontsize=12, transform=ax_k.transAxes)
         ax_k.set_xticks([])
         ax_k.set_yticks([])
