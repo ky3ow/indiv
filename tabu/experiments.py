@@ -16,7 +16,7 @@ from .dynamic import run_scenario
 
 DATA_KEYS = ('backlog', 'arrivals', 'wave', 'vm_speeds', 'seed')
 TS_KEYS = ('tenure', 'use_swap', 'patience', 'max_iter', 'aspiration',
-           'cand_k')
+           'cand_k', 'use_tabu')
 NON_PARAMS = ('include', 'comment')
 
 
@@ -112,7 +112,7 @@ def run_configs(names_arg, seed=None, config_path='config.toml'):
             patience=params.get('patience', 25),
             max_iter=params.get('max_iter', 200),
             aspiration=params.get('aspiration', True),
-            cand_k=params.get('cand_k'))
+            cand_k=params.get('cand_k'), use_tabu=params.get('use_tabu', True))
 
         print(f'\n=== configs.{name}')
         if params.get('comment'):

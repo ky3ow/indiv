@@ -73,7 +73,7 @@ def _swap_cmax(loads, t, i, k, a, b):
 
 
 def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
-                base_loads=None, aspiration=True, cand_k=None):
+                base_loads=None, aspiration=True, cand_k=None, use_tabu=True):
     """Виконує пошук; повертає результат із повним логом ітерацій.
 
     Зупинка: ліміт max_iter ітерацій або відсутність покращення рекорду
@@ -83,6 +83,8 @@ def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
     покращує рекорд (False – заборонені ходи не виконуються ніколи).
     cand_k – розмір околиці: за ітерацію ходи розглядаються лише для
     K найбільших завдань (None – повна околиця, усі завдання).
+    use_tabu – False – без ітерацій пошуку (режим порівняння з базовим
+    методом: на кожній хвилі лишається LPT-розклад).
     """
     n, m = len(p), len(s)
     if tenure is None:
@@ -109,6 +111,15 @@ def tabu_search(p, s, t, tenure=None, max_iter=300, use_swap=True, patience=100,
         'cmax': cur, 'best': best, 'delta': 0.0,
         'candidates': None, 'blocked': 0, 'aspiration': False,
     }]
+
+    if not use_tabu:
+        # порівняння з базовим методом: без ітерацій пошуку, лишається LPT
+        return {
+            'x': best_x, 'loads': best_loads, 'cmax': best,
+            'lpt_cmax': history[0]['cmax'], 'history': history,
+            'lpt_steps': steps,
+            'tenure': tenure, 'iters_run': 0, 'use_swap': use_swap,
+        }
 
     def forbidden_left(key, it):
         return tabu.get(key, 0) - it

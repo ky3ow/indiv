@@ -24,6 +24,8 @@ def main():
     ap.add_argument('--iters', type=int, default=300, help='максимальна кількість ітерацій')
     ap.add_argument('--patience', type=int, default=25, help='зупинка після N ітерацій без покращення рекорду')
     ap.add_argument('--no-swap', action='store_true', help='вимкнути обміни (тільки move)')
+    ap.add_argument('--no-tabu', action='store_true',
+                    help='вимкнути пошук (лишається LPT-розклад; для порівняння з базовим методом)')
     ap.add_argument('--gui', action='store_true',
                     help='покроковий GUI: динамічний сценарій у нативному вікні')
     ap.add_argument('--config', metavar='НАЗВА',
@@ -50,7 +52,8 @@ def main():
     t = times_matrix(p, s)
     lb = lower_bound(p, s)
     res = tabu_search(p, s, t, tenure=args.tenure, max_iter=args.iters,
-                      use_swap=not args.no_swap, patience=args.patience)
+                      use_swap=not args.no_swap, patience=args.patience,
+                      use_tabu=not args.no_tabu)
     hist = res['history']
 
     print(f'пакет: {len(p)} завдань ('
@@ -94,6 +97,7 @@ def main():
             gui_iters = params.get('max_iter', 200)
             gui_asp = params.get('aspiration', True)
             gui_cand_k = params.get('cand_k')
+            gui_tabu = params.get('use_tabu', True)
             cfg_name = args.config.removeprefix('configs.')
         else:
             scenario = {}
@@ -101,13 +105,15 @@ def main():
             gui_tenure, gui_swap = args.tenure, not args.no_swap
             gui_patience, gui_iters = args.patience, args.iters
             gui_asp, gui_cand_k = True, None
+            gui_tabu = not args.no_tabu
             cfg_name = None
         sp, ss, stypes, groups = make_scenario(seed=gui_seed, **scenario)
         st = times_matrix(sp, ss)
         frames, meta, summary = run_scenario(
             sp, ss, st, stypes, groups,
             tenure=gui_tenure, max_iter=gui_iters, patience=gui_patience,
-            use_swap=gui_swap, aspiration=gui_asp, cand_k=gui_cand_k)
+            use_swap=gui_swap, aspiration=gui_asp, cand_k=gui_cand_k,
+            use_tabu=gui_tabu)
         print(f'сценарій: {len(sp)} завдань у {len(groups)} хвилях, '
               f'{len(frames)} кадрів, завершення t = {meta["final_end"]:g} с'
               + (f'  (конфігурація configs.{cfg_name}, сід {gui_seed})'

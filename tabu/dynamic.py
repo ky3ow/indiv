@@ -19,7 +19,8 @@ FRAME_STEP = 1.0   # крок модельного часу між кадрам�
 
 
 def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200,
-                 use_swap=True, patience=25, aspiration=True, cand_k=None):
+                 use_swap=True, patience=25, aspiration=True, cand_k=None,
+                 use_tabu=True):
     """Імітує сценарій; повертає (frames, meta, summary)."""
     n, m = len(p), len(s)
     committed = {}   # i -> (машина, початок, кінець) за абсолютним часом
@@ -42,7 +43,8 @@ def run_scenario(p, s, t, types, groups, tenure=None, max_iter=200,
         res = tabu_search(sub_p, s, sub_t, tenure=tenure,
                           max_iter=max_iter, use_swap=use_swap,
                           patience=patience, base_loads=busy,
-                          aspiration=aspiration, cand_k=cand_k)
+                          aspiration=aspiration, cand_k=cand_k,
+                          use_tabu=use_tabu)
         placements = {}
         for j in range(m):
             cur = tau + busy[j]
