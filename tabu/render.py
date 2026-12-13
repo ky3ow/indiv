@@ -99,9 +99,11 @@ def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None, ids=None, hint=None
     ax_b.axhline(entry['cmax'], color='red', lw=1.4)
     if entry['cmax'] > lb + 1e-9:
         ax_b.axhspan(lb, entry['cmax'], color='red', alpha=0.07)
-    ax_b.text(total_w + 0.18, entry['cmax'], 'Cmax', color='red',
-              fontsize=9, va='center')
-    ax_b.text(total_w + 0.18, lb, 'LB', color='green', fontsize=9, va='center')
+    # час іде вниз (вісь інвертована): «над лінією» = менше y, va='bottom'
+    ax_b.text(total_w + 0.18, entry['cmax'] - xmax * 0.012, 'Cmax',
+              color='red', fontsize=9, va='bottom')
+    ax_b.text(total_w + 0.18, lb - xmax * 0.012, 'LB', color='green',
+              fontsize=9, va='bottom')
     ax_b.set_xlim(-0.25, total_w + 0.95)
     ax_b.set_ylim(xmax * 1.10, -xmax * 0.115)  # час іде вниз
     ax_b.set_xticks([])
@@ -254,8 +256,10 @@ def draw_lpt_frame(fig, step, p, s, t, lb, types, xmax, ids, k, n, base,
     cur = max(loads)
     ax_b.axhline(lb, color='green', ls='--', lw=1.4)
     ax_b.axhline(cur, color='red', lw=1.4)
-    ax_b.text(total_w + 0.18, cur, 'Cmax', color='red', fontsize=9, va='center')
-    ax_b.text(total_w + 0.18, lb, 'LB', color='green', fontsize=9, va='center')
+    ax_b.text(total_w + 0.18, cur - xmax * 0.012, 'Cmax', color='red',
+              fontsize=9, va='bottom')
+    ax_b.text(total_w + 0.18, lb - xmax * 0.012, 'LB', color='green',
+              fontsize=9, va='bottom')
     ax_b.set_xlim(-0.25, total_w + 0.95)
     ax_b.set_ylim(xmax * 1.10, -xmax * 0.115)
     ax_b.set_xticks([])
@@ -426,8 +430,8 @@ def draw_scenario_frame(fig, frame, meta, types, t):
         ax_b.axhline(tau, color='darkorange', ls='--', lw=1.3)
 
     ax_b.axhline(final_end, color='red', lw=1.4)
-    ax_b.text(total_w + 0.18, final_end, 'Cmax', color='red',
-              fontsize=9, va='center')
+    ax_b.text(total_w + 0.18, final_end - xmax * 0.012, 'Cmax', color='red',
+              fontsize=9, va='bottom')
     ax_b.axhline(tcur, color='#08519c', lw=2)
     ax_b.text(total_w + 0.18, tcur - xmax * 0.015, f't = {tcur:g}',
               color='#08519c', fontsize=9, va='center')
