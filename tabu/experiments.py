@@ -123,7 +123,7 @@ def run_configs(names_arg, seed=None, config_path='config.toml'):
               + '/+'.join(str(len(ids)) for _, ids in groups[1:])
               + f' о t={", ".join(str(g[0]) for g in groups[1:])}; '
               f'{len(s)} VM (s={",".join(f"{x:g}" for x in s)}); '
-              f'сид {eff_seed}; {tsp}')
+              f'сід {eff_seed}; {tsp}')
 
         tot_lpt = tot_gain = 0.0
         depths = []

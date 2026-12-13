@@ -56,7 +56,7 @@ def main():
     print(f'пакет: {len(p)} завдань ('
           + ', '.join(f'{types.count(nm)} \u201c{nm}\u201d'
                       for nm in dict.fromkeys(types))
-          + f'), m={len(s)} VM (сид {seed})')
+          + f'), m={len(s)} VM (сід {seed})')
     print('тривалості p:', p)
     print(f'tenure = {res["tenure"]}, ітерацій виконано: {res["iters_run"]}')
     print(f'{"":20}{"LPT":>10}{"Tabu":>10}{"LB":>10}')

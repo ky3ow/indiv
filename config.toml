@@ -57,6 +57,11 @@ use_swap = false
 patience = 60
 max_iter = 400
 
+[presets.escape_base]
+comment = "експериментальний пакет: сід 996, околиця без обмінів (база для дослідження впливу параметрів)"
+seed = 996
+use_swap = false
+
 # ========================== конфігурації ==========================
 
 [configs.base]
@@ -93,6 +98,10 @@ patience = 10
 comment = "мала околиця (лише 4 найбільші завдання): покращень немає"
 cand_k = 4
 
+[configs.cand_k_lot]
+comment = "мала околиця (лише 4 найбільші завдання): покращень немає"
+cand_k = 40
+
 [configs.aspir_on]
 comment = "покращення знайдено забороненим ходом – спрацював критерій доступу"
 include = ["memory_long_no_swap"]
@@ -111,6 +120,11 @@ include = ["vms_wide"]
 [configs.lots_tasks]
 include = ["tasks_lots"]
 
+[configs.lots_cand_k_4]
+comment = "обмежена околиця на важких даних: втрачено покращення перепланування t=12"
+include = ["tasks_lots"]
+cand_k = 4
+
 [configs.lots_cand_k_15]
 comment = "обмежена околиця на важких даних: втрачено покращення перепланування t=12"
 include = ["tasks_lots"]
@@ -122,13 +136,37 @@ include = ["tasks_lots", "moves_only"]
 
 [configs.escape_pattern]
 comment = "класичний вихід з локального мінімуму: покращення (іт. 8), потім поточний розв'язок підіймається над рекорд, і з цієї ями знайдено кращий план (іт. 17)"
-seed = 996
-use_swap = false
+include = ["escape_base"]
 
 [configs.escape_swap]
 comment = "той самий сід з обмінами: старт виправляється миттєво (іт. 2), але покращення перепланування t=24 втрачено"
-seed = 996
+include = ["escape_base"]
 use_swap = true
+
+[configs.escape_tenure_3]
+comment = "коротка пам'ять заборон на сіді 996: пошук циклиться, покращень немає"
+include = ["escape_base"]
+tenure = 3
+
+[configs.escape_tenure_30]
+comment = "довга пам'ять заборон на сіді 996: результат не змінюється"
+include = ["escape_base"]
+tenure = 30
+
+[configs.escape_patience_5]
+comment = "нетерплячий пошук: рекорд @17 не досягається, покращень немає"
+include = ["escape_base"]
+patience = 5
+
+[configs.escape_patience_10]
+comment = "patience 10: усі покращення знайдено, зупинка раніша"
+include = ["escape_base"]
+patience = 10
+
+[configs.escape_cand_k_4]
+comment = "мала околиця: потрібні ходи поза 4 найбільшими завданнями, покращень немає"
+include = ["escape_base"]
+cand_k = 4
 
 [configs.three_fast]
 comment = "компактний сценарій (27 завдань): три покращення, кожне знайдено на першій ітерації; виконання завершується за 64 с"
