@@ -177,14 +177,12 @@ def draw_frame(fig, log, idx, p, s, t, lb, types, xmax=None, ids=None, hint=None
         ax_k.set_ylim(lb * 0.98, max(heights) * 1.03)
 
     # ================= заголовок кадру =================
-    eq = abs(entry['cmax'] - entry['best']) < 1e-9
     fig.suptitle(
         f'Ітерація {idx}/{len(log) - 1}    '
         f'поточний Cmax = {entry["cmax"]:g}    '
         f'рекорд = {entry["best"]:g}    '
         f'нижня межа LB = {lb:.1f}    '
-        f'заблокованих ходів: {entry["blocked"]}'
-        + ('    [поточний = рекорд: саме цей розклад застосовано]' if eq else ''),
+        f'заблокованих ходів: {entry["blocked"]}',
         fontsize=11, y=0.97)
     fig.text(0.03, 0.005,
              hint if hint else
