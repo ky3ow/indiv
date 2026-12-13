@@ -6,7 +6,6 @@
     .venv/bin/python main.py --gui               # покроковий GUI (сценарій)
     .venv/bin/python main.py --gui --config escape_pattern
                                                  # GUI з конфігурацією config.toml
-    .venv/bin/python main.py --frames figs       # стоп-кадри для звіту
     .venv/bin/python main.py --configs all       # експерименти з config.toml
 """
 import argparse
@@ -30,7 +29,6 @@ def main():
     ap.add_argument('--config', metavar='НАЗВА',
                     help='конфігурація з config.toml для GUI: дані (беклог, '
                          'хвилі, VM, сід) і параметри tabu search')
-    ap.add_argument('--frames', metavar='DIR', help='каталог для стоп-кадрів (без GUI)')
     ap.add_argument('--configs', metavar='СПИСОК',
                     help='конфігурації з config.toml: "all" або назви через кому')
     args = ap.parse_args()
@@ -77,25 +75,6 @@ def main():
     for j in range(len(s)):
         cnt = sum(1 for i in res['x'] if i == j)
         print(f'{j + 1:<6}{s[j]:>6g}{lpt_loads[j]:>10.1f}{res["loads"][j]:>10.1f}{cnt:>14d}')
-
-    if args.frames:
-        import matplotlib
-        matplotlib.use('Agg')
-        import matplotlib.pyplot as plt
-        from tabu.render import draw_frame
-        import os
-        os.makedirs(args.frames, exist_ok=True)
-        n_it = res['iters_run']
-        marks = sorted({0, n_it // 4, n_it // 2, 3 * n_it // 4,
-                        max(hist, key=lambda e: e['best'])['it'], n_it})
-        xmax = max(e['cmax'] for e in hist) * 1.02
-        for k in marks:
-            fig = plt.figure(figsize=(13.5, 7.2))
-            draw_frame(fig, hist, k, p, s, t, lb, types, xmax=xmax)
-            out = f'{args.frames}/iter_{k:03d}.png'
-            fig.savefig(out, dpi=130)
-            plt.close(fig)
-            print('записано', out)
 
     if args.gui:
         from tabu.dynamic import run_scenario
